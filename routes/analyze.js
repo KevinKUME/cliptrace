@@ -22,39 +22,55 @@ function checkRateLimit(ip) {
   return { allowed: true, remaining: RATE_LIMIT - history.length };
 }
 
+// ─── Dev bypass check ────────────────────────────────────────────────────────
+// Set DEV_KEY=your_secret in Render environment variables
+// Pass it as header: x-dev-key: your_secret
+function isDevRequest(req) {
+  const devKey = process.env.DEV_KEY;
+  if (!devKey) return false;
+  return req.headers['x-dev-key'] === devKey;
+}
+
 // ─── Build a rich prompt from metadata ──────────────────────────────────────
 function buildPrompt(metadata) {
   const lines = [
     `URL: ${metadata.url}`,
-    metadata.platform ? `Platform: ${metadata.platform}` : null,
-    metadata.title    ? `Title: ${metadata.title}` : null,
+    metadata.platform    ? `Platform: ${metadata.platform}` : null,
+    metadata.title       ? `Video Title: ${metadata.title}` : null,
     metadata.description ? `Description: ${metadata.description}` : null,
-    metadata.authorName  ? `Posted by: ${metadata.authorName}` : null,
+    metadata.authorName  ? `Channel/Posted by: ${metadata.authorName}` : null,
   ].filter(Boolean).join('\n');
 
   return `
-You are CinemaTrace, an expert movie identification assistant.
+You are CinemaTrace, an expert film and TV identification assistant.
 
-A user has pasted a clip URL from a social media platform. Using the metadata extracted from that URL, your job is to identify which movie the clip is from.
+A user pasted a clip URL from a social media platform. Using the metadata extracted from that URL, identify which movie OR TV show / animated series the clip is from.
 
-Here is the metadata extracted from the URL:
+Metadata extracted from the URL:
 ${lines}
 
 Instructions:
-- Analyze the title, description, and any other context carefully.
-- Look for movie names, character names, actor names, famous quotes, or scene descriptions.
-- If the title or description explicitly names a movie, use that.
-- If it's ambiguous, make your best inference and set confidence to "Low" or "Medium".
-- If this is clearly NOT a movie clip (e.g. it's a news clip, a vlog, a sports clip), set isMovieClip to false.
+- This could be a MOVIE, a TV SHOW, or an ANIMATED SERIES — identify whichever it is.
+- Video titles on YouTube often follow patterns like:
+    "Show Name - Episode/Scene Description"
+    "Movie Name | Funny Moments"
+    "Character Name being funny for X minutes"
+  Extract the actual show or movie name from these patterns.
+- Well known animated series count — e.g. "The Amazing World of Gumball", "Avatar: The Last Airbender", "Rick and Morty" are all valid identifications.
+- If the title or description explicitly names the show/movie, use that — set confidence to "High".
+- If you can infer it from character names, quotes, or context, set confidence to "Medium".
+- If you genuinely cannot identify it at all, still return your best guess with confidence "Low" and isMovieClip: true — do NOT give up just because it's ambiguous.
+- ONLY set isMovieClip to false if it is completely unrelated to any film or TV content (e.g. a cooking vlog, sports match, news broadcast).
 
-Respond ONLY with valid JSON in exactly this format, no extra text:
+Respond ONLY with valid JSON, no extra text, no markdown:
 {
-  "movieName": "Full Movie Title",
-  "year": "YYYY",
+  "movieName": "Full Title of Movie or Show",
+  "type": "Movie | TV Show | Animated Series",
+  "year": "YYYY or YYYY-present for ongoing shows",
   "confidence": "High | Medium | Low",
-  "reasoning": "One or two sentences explaining why you identified this movie.",
-  "director": "Director name if known, else null",
-  "notablecast": ["Actor 1", "Actor 2"],
+  "reasoning": "One or two sentences explaining how you identified this.",
+  "director": "Director name if a movie, Creator name if a show, else null",
+  "notablecast": ["Actor/Voice Actor 1", "Actor/Voice Actor 2"],
   "genres": ["Genre 1", "Genre 2"],
   "isMovieClip": true
 }
@@ -72,16 +88,23 @@ router.post('/', async (req, res) => {
     });
   }
 
-  // Rate limit check
-  const clientIP = req.headers['x-forwarded-for']?.split(',')[0].trim() || req.ip || 'unknown';
-  const rateCheck = checkRateLimit(clientIP);
+  // ── Dev bypass — skip rate limit entirely ──────────────────────────────────
+  const devMode = isDevRequest(req);
+  let rateCheck = { allowed: true, remaining: 999 };
 
-  if (!rateCheck.allowed) {
-    return res.status(429).json({
-      success: false,
-      error: 'Daily limit reached. Upgrade to Premium for unlimited searches.',
-      remaining: 0
-    });
+  if (!devMode) {
+    const clientIP = req.headers['x-forwarded-for']?.split(',')[0].trim() || req.ip || 'unknown';
+    rateCheck = checkRateLimit(clientIP);
+
+    if (!rateCheck.allowed) {
+      return res.status(429).json({
+        success: false,
+        error: 'Daily limit reached. Upgrade to Premium for unlimited searches.',
+        remaining: 0
+      });
+    }
+  } else {
+    console.log('[analyze] Dev mode — rate limit bypassed');
   }
 
   try {
@@ -92,9 +115,11 @@ router.post('/', async (req, res) => {
     if (!metadata.title && !metadata.description) {
       return res.status(422).json({
         success: false,
-        error: 'Could not extract any information from that URL. The platform may be blocking requests, or the link may be private/expired.'
+        error: 'Could not extract any information from that URL. The platform may be blocking requests, or the link may be private or expired.'
       });
     }
+
+    console.log(`[analyze] Metadata — title: "${metadata.title}" | platform: ${metadata.platform} | method: ${metadata.method}`);
 
     // ── Step 2: Send enriched metadata to Claude ─────────────────────────────
     const anthropic = new Anthropic({
@@ -102,8 +127,8 @@ router.post('/', async (req, res) => {
     });
 
     const message = await anthropic.messages.create({
-      model: 'claude-haiku-4-5-20251001', // Fast + cheap — perfect for this use case
-      max_tokens: 600,
+      model: 'claude-haiku-4-5-20251001',
+      max_tokens: 700,
       messages: [
         { role: 'user', content: buildPrompt(metadata) }
       ]
@@ -113,6 +138,7 @@ router.post('/', async (req, res) => {
     let result = null;
     try {
       const text = message.content[0].text.trim();
+      console.log(`[analyze] Claude raw response: ${text}`);
       const jsonMatch = text.match(/\{[\s\S]*\}/);
       if (jsonMatch) result = JSON.parse(jsonMatch[0]);
     } catch (parseErr) {
@@ -129,7 +155,7 @@ router.post('/', async (req, res) => {
     if (!result.isMovieClip) {
       return res.json({
         success: false,
-        error: 'This doesn\'t appear to be a movie clip. Try a URL from a movie scene, trailer, or film-related content.',
+        error: 'This doesn\'t appear to be a movie or TV clip. Try a URL from a scene, trailer, or film/show-related content.',
         remaining: rateCheck.remaining
       });
     }
@@ -138,13 +164,14 @@ router.post('/', async (req, res) => {
     return res.json({
       success: true,
       result: {
-        movieName:   result.movieName   || 'Unknown',
-        year:        result.year        || null,
-        confidence:  result.confidence  || 'Low',
-        reasoning:   result.reasoning   || '',
-        director:    result.director    || null,
-        cast:        result.notablecast || [],
-        genres:      result.genres      || [],
+        movieName:  result.movieName   || 'Unknown',
+        type:       result.type        || 'Movie',
+        year:       result.year        || null,
+        confidence: result.confidence  || 'Low',
+        reasoning:  result.reasoning   || '',
+        director:   result.director    || null,
+        cast:       result.notablecast || [],
+        genres:     result.genres      || [],
       },
       metadata: {
         platform:    metadata.platform,
@@ -152,7 +179,7 @@ router.post('/', async (req, res) => {
         description: metadata.description,
         method:      metadata.method
       },
-      remaining: rateCheck.remaining
+      remaining: devMode ? 'unlimited (dev)' : rateCheck.remaining
     });
 
   } catch (error) {
