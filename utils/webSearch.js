@@ -1,4 +1,5 @@
 const axios = require('axios');
+const cheerio = require('cheerio');
 
 // ─── oEmbed endpoints for major platforms ───────────────────────────────────
 const OEMBED_PROVIDERS = [
@@ -37,7 +38,7 @@ async function tryOEmbed(url) {
   try {
     const response = await axios.get(provider.endpoint(url), {
       timeout: 8000,
-      headers: { 'User-Agent': 'CinemaTrace/1.0 (movie identification service)' }
+      headers: { 'User-Agent': 'Clipscene/1.0 (movie identification service)' }
     });
 
     const data = response.data;
@@ -70,39 +71,66 @@ async function scrapePageMetadata(url) {
     });
 
     const html = response.data || '';
+    const $ = cheerio.load(html);
 
     // Title
-    const titleMatch = html.match(/<title[^>]*>([^<]+)<\/title>/i);
-    const title = titleMatch ? titleMatch[1].trim() : '';
+    const title = $('title').text().trim() || 
+                  $('meta[property="og:title"]').attr('content') || 
+                  $('meta[name="twitter:title"]').attr('content') || '';
 
-    // Meta description
-    const descMatch = html.match(/<meta[^>]*name=["']description["'][^>]*content=["']([^"']+)["']/i)
-      || html.match(/<meta[^>]*content=["']([^"']+)["'][^>]*name=["']description["']/i);
-    const description = descMatch ? descMatch[1].trim() : '';
-
-    // Open Graph title (often more descriptive)
-    const ogTitleMatch = html.match(/<meta[^>]*property=["']og:title["'][^>]*content=["']([^"']+)["']/i)
-      || html.match(/<meta[^>]*content=["']([^"']+)["'][^>]*property=["']og:title["']/i);
-    const ogTitle = ogTitleMatch ? ogTitleMatch[1].trim() : '';
-
-    // Open Graph description
-    const ogDescMatch = html.match(/<meta[^>]*property=["']og:description["'][^>]*content=["']([^"']+)["']/i)
-      || html.match(/<meta[^>]*content=["']([^"']+)["'][^>]*property=["']og:description["']/i);
-    const ogDescription = ogDescMatch ? ogDescMatch[1].trim() : '';
-
-    // Twitter card title
-    const twTitleMatch = html.match(/<meta[^>]*name=["']twitter:title["'][^>]*content=["']([^"']+)["']/i);
-    const twTitle = twTitleMatch ? twTitleMatch[1].trim() : '';
+    // Description
+    const description = $('meta[name="description"]').attr('content') || 
+                        $('meta[property="og:description"]').attr('content') || 
+                        $('meta[name="twitter:description"]').attr('content') || '';
 
     return {
       source: 'scrape',
-      title: ogTitle || twTitle || title,
-      description: ogDescription || description,
+      title: title,
+      description: description,
       rawHtml: html.substring(0, 3000)
     };
   } catch (err) {
     console.error('Scrape failed:', err.message);
     return { source: 'scrape', title: '', description: '', error: err.message };
+  }
+}
+
+// ─── Scrape YouTube comments for crowd-sourced movie identification ───────────
+async function scrapeYouTubeComments(videoId) {
+  // Note: This requires YouTube Data API v3 - scraping comments directly violates ToS
+  // We'll use the API if key is available, otherwise skip
+
+  if (!process.env.YOUTUBE_API_KEY) {
+    console.log('[webSearch] No YouTube API key, skipping comment analysis');
+    return null;
+  }
+
+  try {
+    const apiUrl = `https://www.googleapis.com/youtube/v3/commentThreads?part=snippet&videoId=${videoId}&maxResults=20&key=${process.env.YOUTUBE_API_KEY}`;
+    const response = await axios.get(apiUrl, { timeout: 5000 });
+
+    const comments = response.data.items?.map(item => {
+      return item.snippet?.topLevelComment?.snippet?.textDisplay || '';
+    }) || [];
+
+    // Filter comments that might contain movie answers
+    const relevantComments = comments.filter(comment => {
+      const lower = comment.toLowerCase();
+      return lower.includes('movie') || 
+             lower.includes('film') || 
+             lower.includes('from') ||
+             lower.includes('name') ||
+             lower.includes('called') ||
+             lower.includes('is this');
+    });
+
+    return {
+      allComments: comments.slice(0, 10),
+      relevantComments: relevantComments.slice(0, 5)
+    };
+  } catch (err) {
+    console.error('[webSearch] YouTube API error:', err.message);
+    return null;
   }
 }
 
@@ -114,6 +142,16 @@ async function fetchUrlMetadata(url) {
   const oEmbed = await tryOEmbed(url);
   if (oEmbed && oEmbed.title) {
     console.log(`[webSearch] oEmbed success via ${oEmbed.source}: "${oEmbed.title}"`);
+
+    // Try to get YouTube comments if available
+    let comments = null;
+    if (oEmbed.source === 'YouTube') {
+      const videoId = url.match(/(?:v=|\/|youtu\.be\/)([0-9A-Za-z_-]{11})/)?.[1];
+      if (videoId) {
+        comments = await scrapeYouTubeComments(videoId);
+      }
+    }
+
     return {
       url,
       platform: oEmbed.source,
@@ -121,7 +159,8 @@ async function fetchUrlMetadata(url) {
       description: oEmbed.description,
       authorName: oEmbed.authorName,
       thumbnailUrl: oEmbed.thumbnailUrl,
-      method: 'oembed'
+      method: 'oembed',
+      comments: comments
     };
   }
 
@@ -134,7 +173,8 @@ async function fetchUrlMetadata(url) {
     title: scraped.title,
     description: scraped.description,
     method: 'scrape',
-    error: scraped.error || null
+    error: scraped.error || null,
+    comments: null
   };
 }
 

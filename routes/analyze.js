@@ -1,48 +1,24 @@
 const express = require('express');
 const Anthropic = require('@anthropic-ai/sdk');
 const { fetchUrlMetadata } = require('../utils/webSearch');
+const { getVideoThumbnail, isVisualAnalysisSupported } = require('../utils/frameExtract');
+const { verifyFirebaseToken } = require('../middleware/auth');
+const { checkPremium } = require('../middleware/premium');
 
 const router = express.Router();
 
-// ─── Rate limiting (in-memory, free tier) ───────────────────────────────────
-const requestLog = new Map();
-const RATE_LIMIT = 3;
-const DAY_MS = 24 * 60 * 60 * 1000;
-
-function checkRateLimit(ip) {
-  const now = Date.now();
-  const history = (requestLog.get(ip) || []).filter(t => now - t < DAY_MS);
-
-  if (history.length >= RATE_LIMIT) {
-    return { allowed: false, remaining: 0 };
-  }
-
-  history.push(now);
-  requestLog.set(ip, history);
-  return { allowed: true, remaining: RATE_LIMIT - history.length };
-}
-
-// ─── Dev bypass check ────────────────────────────────────────────────────────
-// Set DEV_KEY=your_secret in Render environment variables
-// Pass it as header: x-dev-key: your_secret
-function isDevRequest(req) {
-  const devKey = process.env.DEV_KEY;
-  if (!devKey) return false;
-  return req.headers['x-dev-key'] === devKey;
-}
-
-// ─── Build a rich prompt from metadata ──────────────────────────────────────
-function buildPrompt(metadata) {
+// ─── Build prompt from metadata ─────────────────────────────────────────────
+function buildTextPrompt(metadata) {
   const lines = [
     `URL: ${metadata.url}`,
-    metadata.platform    ? `Platform: ${metadata.platform}` : null,
-    metadata.title       ? `Video Title: ${metadata.title}` : null,
+    metadata.platform ? `Platform: ${metadata.platform}` : null,
+    metadata.title ? `Video Title: ${metadata.title}` : null,
     metadata.description ? `Description: ${metadata.description}` : null,
-    metadata.authorName  ? `Channel/Posted by: ${metadata.authorName}` : null,
+    metadata.authorName ? `Channel/Posted by: ${metadata.authorName}` : null,
   ].filter(Boolean).join('\n');
 
   return `
-You are CinemaTrace, an expert film and TV identification assistant.
+You are Clipscene, an expert film and TV identification assistant.
 
 A user pasted a clip URL from a social media platform. Using the metadata extracted from that URL, identify which movie OR TV show / animated series the clip is from.
 
@@ -77,8 +53,90 @@ Respond ONLY with valid JSON, no extra text, no markdown:
 `.trim();
 }
 
-// ─── Route: POST /api/analyze ────────────────────────────────────────────────
-router.post('/', async (req, res) => {
+// ─── Build vision prompt for image analysis ─────────────────────────────────
+function buildVisionPrompt() {
+  return `This is a frame from a video clip. Identify what movie, TV show, or animated series this scene is from.
+
+Look for:
+- Recognizable actors or characters
+- Distinctive visual style or cinematography
+- Sets, locations, or props that identify the production
+- Costumes or makeup that indicate the film/show
+
+Respond ONLY with valid JSON:
+{
+  "movieName": "Full Title",
+  "type": "Movie | TV Show | Animated Series",
+  "year": "YYYY",
+  "confidence": "High | Medium | Low",
+  "reasoning": "What visual cues identified this?",
+  "director": "Director name or null",
+  "notablecast": ["Actor 1", "Actor 2"],
+  "genres": ["Genre 1", "Genre 2"],
+  "isMovieClip": true
+}`;
+}
+
+// ─── Analyze with Claude text-only ──────────────────────────────────────────
+async function analyzeWithClaudeText(metadata) {
+  const anthropic = new Anthropic({
+    apiKey: process.env.CLAUDE_API_KEY
+  });
+
+  const message = await anthropic.messages.create({
+    model: 'claude-3-haiku-20240307', // Updated model name
+    max_tokens: 700,
+    messages: [
+      { role: 'user', content: buildTextPrompt(metadata) }
+    ]
+  });
+
+  const text = message.content[0].text.trim();
+  const jsonMatch = text.match(/\{[\s\S]*\}/);
+  if (jsonMatch) {
+    return JSON.parse(jsonMatch[0]);
+  }
+  throw new Error('Invalid JSON response from Claude');
+}
+
+// ─── Analyze with Claude Vision (for low-confidence cases) ──────────────────
+async function analyzeWithClaudeVision(imageBase64, metadata) {
+  const anthropic = new Anthropic({
+    apiKey: process.env.CLAUDE_API_KEY
+  });
+
+  const message = await anthropic.messages.create({
+    model: 'claude-3-sonnet-20240229', // Vision-capable model
+    max_tokens: 1024,
+    messages: [{
+      role: 'user',
+      content: [
+        {
+          type: 'image',
+          source: {
+            type: 'base64',
+            media_type: imageBase64.mediaType || 'image/jpeg',
+            data: imageBase64.data
+          }
+        },
+        {
+          type: 'text',
+          text: buildVisionPrompt()
+        }
+      ]
+    }]
+  });
+
+  const text = message.content[0].text.trim();
+  const jsonMatch = text.match(/\{[\s\S]*\}/);
+  if (jsonMatch) {
+    return JSON.parse(jsonMatch[0]);
+  }
+  throw new Error('Invalid JSON response from Claude Vision');
+}
+
+// ─── Route: POST /api/analyze ───────────────────────────────────────────────
+router.post('/', verifyFirebaseToken, checkPremium, async (req, res) => {
   const { url } = req.body;
 
   if (!url || typeof url !== 'string' || !url.startsWith('http')) {
@@ -88,27 +146,21 @@ router.post('/', async (req, res) => {
     });
   }
 
-  // ── Dev bypass — skip rate limit entirely ──────────────────────────────────
-  const devMode = isDevRequest(req);
-  let rateCheck = { allowed: true, remaining: 999 };
-
-  if (!devMode) {
-    const clientIP = req.headers['x-forwarded-for']?.split(',')[0].trim() || req.ip || 'unknown';
-    rateCheck = checkRateLimit(clientIP);
-
-    if (!rateCheck.allowed) {
+  // ── Check rate limit (server-side) ─────────────────────────────────────────
+  if (!req.isPremium) {
+    const user = req.userRecord;
+    if (user.isLimitExceeded()) {
       return res.status(429).json({
         success: false,
         error: 'Daily limit reached. Upgrade to Premium for unlimited searches.',
-        remaining: 0
+        remaining: 0,
+        isPremium: false
       });
     }
-  } else {
-    console.log('[analyze] Dev mode — rate limit bypassed');
   }
 
   try {
-    // ── Step 1: Fetch real metadata from the URL ─────────────────────────────
+    // ── Step 1: Fetch metadata ────────────────────────────────────────────────
     console.log(`[analyze] Processing URL: ${url}`);
     const metadata = await fetchUrlMetadata(url);
 
@@ -119,67 +171,71 @@ router.post('/', async (req, res) => {
       });
     }
 
-    console.log(`[analyze] Metadata — title: "${metadata.title}" | platform: ${metadata.platform} | method: ${metadata.method}`);
+    console.log(`[analyze] Metadata — title: "${metadata.title}" | platform: ${metadata.platform}`);
 
-    // ── Step 2: Send enriched metadata to Claude ─────────────────────────────
-    const anthropic = new Anthropic({
-      apiKey: process.env.CLAUDE_API_KEY
-    });
+    // ── Step 2: Try text-based analysis first ────────────────────────────────
+    let result = await analyzeWithClaudeText(metadata);
+    let analysisMethod = 'text';
 
-    const message = await anthropic.messages.create({
-      model: 'claude-haiku-4-5-20251001',
-      max_tokens: 700,
-      messages: [
-        { role: 'user', content: buildPrompt(metadata) }
-      ]
-    });
+    // ── Step 3: If low confidence, try visual analysis ───────────────────────
+    if (result.confidence === 'Low' && isVisualAnalysisSupported(url)) {
+      console.log('[analyze] Low confidence, attempting visual analysis...');
 
-    // ── Step 3: Parse Claude's JSON response ─────────────────────────────────
-    let result = null;
-    try {
-      const text = message.content[0].text.trim();
-      console.log(`[analyze] Claude raw response: ${text}`);
-      const jsonMatch = text.match(/\{[\s\S]*\}/);
-      if (jsonMatch) result = JSON.parse(jsonMatch[0]);
-    } catch (parseErr) {
-      console.error('[analyze] JSON parse error:', parseErr.message);
+      try {
+        const thumbnail = await getVideoThumbnail(url);
+        if (thumbnail) {
+          const visionResult = await analyzeWithClaudeVision(thumbnail, metadata);
+
+          // Use vision result if it's better
+          if (visionResult.confidence !== 'Low' || visionResult.isMovieClip) {
+            result = visionResult;
+            analysisMethod = 'vision';
+            console.log('[analyze] Visual analysis succeeded');
+          }
+        }
+      } catch (visionErr) {
+        console.error('[analyze] Visual analysis failed:', visionErr.message);
+        // Continue with text result
+      }
     }
 
-    if (!result) {
-      return res.status(500).json({
-        success: false,
-        error: 'AI returned an unexpected response. Please try again.'
-      });
-    }
-
+    // ── Step 4: Handle non-movie content ─────────────────────────────────────
     if (!result.isMovieClip) {
       return res.json({
         success: false,
-        error: 'This doesn\'t appear to be a movie or TV clip. Try a URL from a scene, trailer, or film/show-related content.',
-        remaining: rateCheck.remaining
+        error: "This doesn't appear to be a movie or TV clip. Try a URL from a scene, trailer, or film/show-related content.",
+        remaining: req.isPremium ? 'unlimited' : (3 - req.userRecord.searchesToday),
+        isPremium: req.isPremium
       });
     }
 
-    // ── Step 4: Return clean response to frontend ─────────────────────────────
+    // ── Step 5: Increment search count ───────────────────────────────────────
+    const searchCount = await req.userRecord.incrementSearch({
+      movieName: result.movieName,
+      year: result.year
+    });
+
+    // ── Step 6: Return response ──────────────────────────────────────────────
     return res.json({
       success: true,
       result: {
-        movieName:  result.movieName   || 'Unknown',
-        type:       result.type        || 'Movie',
-        year:       result.year        || null,
-        confidence: result.confidence  || 'Low',
-        reasoning:  result.reasoning   || '',
-        director:   result.director    || null,
-        cast:       result.notablecast || [],
-        genres:     result.genres      || [],
+        movieName: result.movieName || 'Unknown',
+        type: result.type || 'Movie',
+        year: result.year || null,
+        confidence: result.confidence || 'Low',
+        reasoning: result.reasoning || '',
+        director: result.director || null,
+        cast: result.notablecast || [],
+        genres: result.genres || [],
       },
       metadata: {
-        platform:    metadata.platform,
-        title:       metadata.title,
+        platform: metadata.platform,
+        title: metadata.title,
         description: metadata.description,
-        method:      metadata.method
+        method: analysisMethod
       },
-      remaining: devMode ? 'unlimited (dev)' : rateCheck.remaining
+      remaining: req.isPremium ? 'unlimited' : Math.max(0, 3 - searchCount),
+      isPremium: req.isPremium
     });
 
   } catch (error) {
