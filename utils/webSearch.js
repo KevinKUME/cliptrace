@@ -1,5 +1,60 @@
+const fs = require('fs');
+const path = require('path');
+const { execFile } = require('child_process');
 const axios = require('axios');
 const cheerio = require('cheerio');
+
+// ─── yt-dlp: reliable metadata for platforms that block page scraping ───────
+function findYtDlp() {
+  if (process.env.YT_DLP_PATH && fs.existsSync(process.env.YT_DLP_PATH)) {
+    return process.env.YT_DLP_PATH;
+  }
+  const bundled = path.join(
+    __dirname,
+    '..',
+    'bin',
+    process.platform === 'win32' ? 'yt-dlp.exe' : 'yt-dlp'
+  );
+  if (fs.existsSync(bundled)) return bundled;
+  return process.platform === 'win32' ? 'yt-dlp.exe' : 'yt-dlp';
+}
+
+function extractWithYtDlp(url) {
+  return new Promise((resolve) => {
+    execFile(
+      findYtDlp(),
+      ['--skip-download', '--no-warnings', '--no-playlist', '--no-progress', '-J', url],
+      { timeout: 45000, maxBuffer: 16 * 1024 * 1024, windowsHide: true },
+      (err, stdout) => {
+        if (err) {
+          console.warn('[webSearch] yt-dlp failed:', err.message);
+          return resolve(null);
+        }
+        try {
+          const data = JSON.parse(stdout);
+          const extractor = String(data.extractor_key || data.extractor || '').toLowerCase();
+          const platform = extractor.includes('tiktok') ? 'TikTok'
+            : extractor.includes('instagram') ? 'Instagram'
+            : extractor.includes('twitter') ? 'Twitter/X'
+            : extractor.includes('youtube') ? 'YouTube'
+            : (data.extractor || 'unknown');
+          resolve({
+            source: 'yt-dlp',
+            platform,
+            title: data.title || data.fulltitle || '',
+            description: data.description || '',
+            authorName: data.uploader || data.creator || data.channel || data.uploader_id || '',
+            thumbnailUrl: data.thumbnail || '',
+            duration: data.duration || null
+          });
+        } catch (parseErr) {
+          console.warn('[webSearch] yt-dlp JSON parse failed:', parseErr.message);
+          resolve(null);
+        }
+      }
+    );
+  });
+}
 
 // ─── oEmbed endpoints for major platforms ───────────────────────────────────
 const OEMBED_PROVIDERS = [
@@ -164,7 +219,23 @@ async function fetchUrlMetadata(url) {
     };
   }
 
-  // 2. Fall back to page scraping
+  // 2. Try yt-dlp (handles TikTok and other sites that block scraping/oEmbed)
+  const yt = await extractWithYtDlp(url);
+  if (yt && (yt.title || yt.description)) {
+    console.log(`[webSearch] yt-dlp success (${yt.platform}): "${yt.title}"`);
+    return {
+      url,
+      platform: yt.platform,
+      title: yt.title,
+      description: yt.description,
+      authorName: yt.authorName,
+      thumbnailUrl: yt.thumbnailUrl,
+      method: 'yt-dlp',
+      comments: null
+    };
+  }
+
+  // 3. Fall back to page scraping
   console.log(`[webSearch] Falling back to page scrape...`);
   const scraped = await scrapePageMetadata(url);
   return {

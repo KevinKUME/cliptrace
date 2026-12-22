@@ -19,7 +19,7 @@ function buildTextPrompt(metadata) {
     `URL: ${metadata.url}`,
     metadata.platform ? `Platform: ${metadata.platform}` : null,
     metadata.title ? `Video Title: ${metadata.title}` : null,
-    metadata.description ? `Description: ${metadata.description}` : null,
+    metadata.description ? `Description: ${String(metadata.description).slice(0, 2000)}` : null,
     metadata.authorName ? `Channel/Posted by: ${metadata.authorName}` : null,
     metadata.comments?.relevantComments?.length
       ? `Comments mentioning the source: ${metadata.comments.relevantComments.join(' | ')}`

@@ -12,6 +12,7 @@ daily rate cap per IP keeps the AI bill sustainable.
 
 - Node.js 18+ / Express 4
 - NVIDIA NIM (OpenAI-compatible Chat Completions API) for text + vision
+- [yt-dlp](https://github.com/yt-dlp/yt-dlp) (optional, recommended) for TikTok/Instagram/X metadata when oEmbed is empty or pages block bots
 - Static single-page frontend served from `public/`
 - No database, no authentication, no tracking
 
@@ -45,6 +46,7 @@ model, ClipTrace automatically falls back to metadata-only (text) analysis.
 | `PORT` | no | Default `3000` |
 | `ALLOWED_ORIGIN` | no | Extra CORS origin for the browser app |
 | `YOUTUBE_API_KEY` | no | Adds video comments as identification context |
+| `YT_DLP_PATH` | no | Path to a `yt-dlp` binary; defaults to `bin/yt-dlp(.exe)` or `yt-dlp` on PATH |
 | `DAILY_LIMIT` | no | Daily cap per IP, default `10` |
 | `TRUST_PROXY` | no | `1` (default) behind a tunnel/proxy so IP caps see real client IPs; `0` when direct |
 
@@ -100,6 +102,11 @@ see real client IPs.
 
 ## Notes
 
+- TikTok's oEmbed currently returns no title/author and TikTok's web pages serve
+  a bot-block page to servers, so ClipTrace uses `yt-dlp` to read the caption and
+  uploader. Download the binary into `bin/yt-dlp.exe` (Windows) or `bin/yt-dlp`:
+  https://github.com/yt-dlp/yt-dlp/releases (or set `YT_DLP_PATH`). Without it,
+  TikTok links fail with "Could not extract any information".
 - Identification uses surrounding metadata plus an optional thumbnail frame. It
   is not frame-by-frame video analysis; obscure or unlabeled clips will be hard.
 - Per-IP caps are held in memory and reset on restart as well as at midnight
