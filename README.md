@@ -11,8 +11,10 @@ daily rate cap per IP keeps the AI bill sustainable.
 ## Stack
 
 - Node.js 18+ / Express 4
-- NVIDIA NIM (OpenAI-compatible Chat Completions API) for text + vision
-- [yt-dlp](https://github.com/yt-dlp/yt-dlp) (optional, recommended) for TikTok/Instagram/X metadata when oEmbed is empty or pages block bots
+- Clip pipeline: [yt-dlp](https://github.com/yt-dlp/yt-dlp) downloads short clips, [ffmpeg](https://ffmpeg.org) extracts frames/audio, and Gemini 2.5 Flash watches + listens to the clip (video with audio) to identify it
+- Fallback chain: NVIDIA NIM text -> Gemini text -> Groq (Llama/GPT-OSS) -> OpenRouter, with Groq Whisper transcription + frame vision when video analysis is not decisive
+- Verification layer: AI answers are cross-checked against IMDb suggestions and Wikipedia (no more relying on AI alone)
+- In-memory result cache (24h) + global daily AI call budget + comma-separated multi-key rotation
 - Static single-page frontend served from `public/`
 - No database, no authentication, no tracking
 
@@ -27,16 +29,29 @@ npm start
 
 Open http://localhost:3000.
 
-The server needs nothing but `NVIDIA_API_KEY`. Each IP gets `DAILY_LIMIT`
+At minimum set one text provider (`NVIDIA_API_KEY` or `GEMINI_API_KEY`). For
+clip understanding set `GEMINI_API_KEY`; for audio transcription and extra
+fallbacks set `GROQ_API_KEY` / `OPENROUTER_API_KEY`. Put `yt-dlp` and
+`ffmpeg`/`ffprobe` in `bin/` (or on PATH). Each IP gets `DAILY_LIMIT`
 searches per day (default 10, counted only on successful analyses, reset at
-midnight UTC). If the NVIDIA account does not support vision on the chosen
-model, ClipTrace automatically falls back to metadata-only (text) analysis.
+midnight UTC).
 
 ## Environment
 
 | Variable | Required | Description |
 | --- | --- | --- |
-| `NVIDIA_API_KEY` | yes | NIM API key from https://build.nvidia.com |
+| `NVIDIA_API_KEY` | one provider | NIM API key from https://build.nvidia.com (comma-separated keys rotate) |
+| `GEMINI_API_KEY` | recommended | Gemini key; powers video+audio clip analysis and text/vision fallback (comma-separated rotates) |
+| `GEMINI_MODEL` | no | Default `gemini-2.5-flash` |
+| `GROQ_API_KEY` | recommended | Groq key; Whisper transcription + text fallback |
+| `GROQ_MODEL` | no | Default `openai/gpt-oss-120b` |
+| `GROQ_TRANSCRIBE_MODEL` | no | Default `whisper-large-v3-turbo` |
+| `OPENROUTER_API_KEY` | no | OpenRouter key; free vision/text fallback |
+| `OPENROUTER_MODEL` | no | Default `nvidia/nemotron-3.5-super-vl:free` |
+| `CLIP_MAX_DURATION_S` | no | Max clip length downloaded for analysis, default `90` |
+| `CLIP_MAX_MB` | no | Max clip size, default `18` |
+| `AI_DAILY_BUDGET` | no | Global daily AI call budget across all IPs, default `300` |
+| `CACHE_TTL_MS` | no | Result cache TTL, default 24h |
 | `NVIDIA_BASE_URL` | no | Defaults to `https://integrate.api.nvidia.com/v1` (change for a self-hosted NIM) |
 | `NVIDIA_MODEL` | no | Text model, default `nvidia/nemotron-3.5-lightning-30b-a3b` |
 | `NVIDIA_VISION_MODEL` | no | Vision model, default `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning` |
@@ -107,12 +122,19 @@ see real client IPs.
   uploader. Download the binary into `bin/yt-dlp.exe` (Windows) or `bin/yt-dlp`:
   https://github.com/yt-dlp/yt-dlp/releases (or set `YT_DLP_PATH`). Without it,
   TikTok links fail with "Could not extract any information".
-- Identification uses surrounding metadata plus an optional thumbnail frame. It
-  is not frame-by-frame video analysis; obscure or unlabeled clips will be hard.
+- Identification flow: metadata is analyzed first (fast path). If the metadata is
+  weak/generic (common on TikTok/Instagram), ClipTrace downloads the clip (up to
+  `CLIP_MAX_DURATION_S`/`CLIP_MAX_MB`), sends the video+audio to Gemini 2.5 Flash,
+  and falls back to frame vision + Groq Whisper transcript + text analysis. Answers
+  are then cross-checked against IMDb and Wikipedia and cached for 24h.
+- Requires `ffmpeg`/`ffprobe` (`bin/ffmpeg.exe`, `bin/ffprobe.exe` on Windows)
+  for frame/audio extraction, plus `yt-dlp` for downloading clips.
 - Per-IP caps are held in memory and reset on restart as well as at midnight
   UTC. For a multi-instance deployment, put a shared store (e.g. Redis) behind
   `middleware/rateLimit.js`.
 - v3.1.0 removed accounts, Firebase, MongoDB and payments entirely.
+- v3.2.0 added real clip understanding (Gemini video+audio), provider fallbacks,
+  Groq Whisper transcription, IMDb/Wikipedia verification, caching and AI budget.
 
 ## License
 

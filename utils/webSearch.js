@@ -249,4 +249,4 @@ async function fetchUrlMetadata(url) {
   };
 }
 
-module.exports = { fetchUrlMetadata };
+module.exports = { fetchUrlMetadata, findYtDlp };

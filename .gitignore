@@ -4,3 +4,5 @@ node_modules
 .DS_Store
 server.log
 bin/
+
+server.err.log

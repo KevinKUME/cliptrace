@@ -9,7 +9,8 @@ const analyzeRoute = require('./routes/analyze');
 const app = express();
 const PORT = process.env.PORT || 3000;
 const PUBLIC_DIR = path.join(__dirname, 'public');
-const aiConfigured = Boolean(process.env.NVIDIA_API_KEY);
+const { isConfigured: aiIsConfigured } = require('./utils/ai');
+const aiConfigured = aiIsConfigured();
 
 // Behind a tunnel/reverse proxy, trust X-Forwarded-For for per-IP caps.
 app.set('trust proxy', process.env.TRUST_PROXY === '0' ? false : 1);
@@ -68,7 +69,7 @@ app.get('/api/health', (req, res) => {
   res.json({
     status: 'ok',
     service: 'ClipTrace API',
-    version: '3.1.0',
+    version: '3.2.0',
     timestamp: new Date().toISOString(),
     environment: process.env.NODE_ENV || 'development',
     ai: aiConfigured ? 'configured' : 'missing-key',

@@ -1,6 +1,6 @@
 {
   "name": "cliptrace-backend",
-  "version": "3.1.0",
+  "version": "3.2.0",
   "description": "ClipTrace API - free and open-source movie/TV identification from short video clips",
   "license": "MIT",
   "main": "server.js",
