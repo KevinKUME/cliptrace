@@ -93,9 +93,9 @@ app.use((err, req, res, next) => {
 
 // ─── Start ───────────────────────────────────────────────────────────────────
 app.listen(PORT, () => {
-  console.log(`ClipTrace API v3.1.0 running on port ${PORT}`);
+  console.log(`ClipTrace API v3.2.0 running on port ${PORT}`);
   console.log(`   Environment: ${process.env.NODE_ENV || 'development'}`);
-  console.log(`   AI: ${aiConfigured ? 'NVIDIA NIM configured' : 'NVIDIA_API_KEY missing'}`);
+  console.log(`   AI: ${aiConfigured ? 'configured' : 'no AI provider configured'}`);
   console.log(`   Daily limit: ${DAILY_LIMIT} per IP`);
   console.log(`   CORS origins: ${allowedOrigins.join(', ')}`);
 });
