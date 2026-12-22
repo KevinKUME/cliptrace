@@ -1,0 +1,689 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>ClipTrace — Find Any Movie From a Clip</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Playfair+Display:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet"/>
+<style>
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+  :root {
+    --bg: #0a0a0f;
+    --bg-elev: #12121a;
+    --surface: #1a1a24;
+    --text: #f0f0f5;
+    --text-muted: #8a8a9a;
+    --accent: #e50914;
+    --accent-hover: #b20710;
+    --gold: #d4a574;
+    --border: #2a2a3a;
+    --premium: #d4a574;
+    --premium-bg: rgba(212,165,116,0.08);
+  }
+  html { scroll-behavior: smooth; }
+  body { background: var(--bg); color: var(--text); font-family: 'Inter', sans-serif; line-height: 1.6; overflow-x: hidden; }
+  .grain {
+    position: fixed; inset: 0; pointer-events: none; z-index: 1000; opacity: 0.03;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E");
+  }
+  /* Navigation */
+  nav {
+    position: fixed; top: 0; left: 0; right: 0;
+    padding: 24px 48px;
+    display: flex; justify-content: space-between; align-items: center;
+    z-index: 100;
+    background: linear-gradient(to bottom, var(--bg) 0%, transparent 100%);
+  }
+  .logo { font-family: 'Playfair Display', serif; font-size: 24px; font-weight: 600; letter-spacing: -0.02em; display: flex; align-items: center; gap: 8px; }
+  .logo::before { content: '🎬'; color: var(--accent); font-size: 20px; }
+  .nav-links { display: flex; gap: 32px; align-items: center; }
+  .nav-links a { color: var(--text-muted); text-decoration: none; font-size: 14px; font-weight: 500; transition: color 0.2s; }
+  .nav-links a:hover { color: var(--text); }
+  .btn-nav { background: transparent; border: 1px solid var(--border); color: var(--text); padding: 10px 20px; border-radius: 6px; font-size: 14px; font-weight: 500; cursor: pointer; transition: all 0.2s; }
+  .btn-nav:hover { border-color: var(--text); background: var(--surface); }
+  /* User avatar in nav */
+  .nav-user { display: flex; align-items: center; gap: 12px; }
+  .nav-avatar {
+    width: 36px; height: 36px; border-radius: 50%; background: var(--accent);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 14px; font-weight: 600; cursor: pointer; border: 2px solid transparent;
+    transition: border-color 0.2s;
+  }
+  .nav-avatar:hover { border-color: var(--accent); }
+  .nav-avatar.premium-avatar { background: var(--gold); color: #0a0a0f; }
+  .nav-plan-badge {
+    font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 4px;
+    background: var(--premium-bg); color: var(--gold); border: 1px solid rgba(212,165,116,0.3);
+  }
+  .nav-plan-badge.free { background: var(--surface); color: var(--text-muted); border-color: var(--border); }
+  /* Hero */
+  .hero { min-height: 100vh; display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 120px 24px 80px; position: relative; overflow: hidden; }
+  .hero-bg {
+    position: absolute; inset: 0;
+    background: radial-gradient(ellipse 80% 50% at 50% -20%, rgba(229,9,20,0.15), transparent),
+                radial-gradient(ellipse 60% 40% at 80% 80%, rgba(212,165,116,0.08), transparent);
+    pointer-events: none;
+  }
+  .hero-content { max-width: 800px; text-align: center; position: relative; z-index: 2; }
+  .badge { display: inline-flex; align-items: center; gap: 8px; background: var(--surface); border: 1px solid var(--border); padding: 8px 16px; border-radius: 100px; font-size: 12px; font-weight: 500; color: var(--text-muted); margin-bottom: 32px; }
+  .badge::before { content: ''; width: 6px; height: 6px; background: #22c55e; border-radius: 50%; animation: pulse 2s infinite; }
+  @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+  h1 { font-family: 'Playfair Display', serif; font-size: clamp(40px, 6vw, 72px); font-weight: 600; line-height: 1.1; margin-bottom: 24px; letter-spacing: -0.02em; }
+  h1 span { color: var(--gold); font-style: italic; }
+  .hero-sub { font-size: 18px; color: var(--text-muted); max-width: 560px; margin: 0 auto 48px; line-height: 1.7; }
+  /* Demo Input */
+  .demo-box { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 8px; max-width: 600px; margin: 0 auto 24px; display: flex; gap: 8px; box-shadow: 0 20px 60px rgba(0,0,0,0.5); }
+  .demo-input { flex: 1; background: transparent; border: none; padding: 16px 20px; color: var(--text); font-size: 15px; outline: none; }
+  .demo-input::placeholder { color: var(--text-muted); }
+  .btn-primary { background: var(--accent); color: white; border: none; padding: 16px 28px; border-radius: 10px; font-size: 15px; font-weight: 600; cursor: pointer; transition: all 0.2s; display: flex; align-items: center; gap: 8px; }
+  .btn-primary:hover { background: var(--accent-hover); transform: translateY(-1px); }
+  .hero-note { font-size: 13px; color: var(--text-muted); display: flex; align-items: center; justify-content: center; gap: 6px; }
+  /* Usage counter bar - DISPLAY ONLY, not enforcement */
+  .usage-bar-wrap { max-width: 600px; margin: 0 auto 16px; }
+  .usage-bar-label { display: flex; justify-content: space-between; font-size: 12px; color: var(--text-muted); margin-bottom: 6px; }
+  .usage-bar-track { height: 4px; background: var(--border); border-radius: 2px; overflow: hidden; }
+  .usage-bar-fill { height: 100%; background: var(--accent); border-radius: 2px; transition: width 0.5s ease; }
+  .usage-bar-fill.warn { background: #f59e0b; }
+  .usage-bar-fill.full { background: #ef4444; }
+  /* Sections */
+  .section { padding: 120px 48px; max-width: 1200px; margin: 0 auto; }
+  .section-header { text-align: center; margin-bottom: 80px; }
+  .section-label { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.2em; color: var(--accent); margin-bottom: 16px; }
+  h2 { font-family: 'Playfair Display', serif; font-size: clamp(32px, 4vw, 48px); font-weight: 600; margin-bottom: 16px; }
+  .section-sub { color: var(--text-muted); font-size: 17px; max-width: 600px; margin: 0 auto; }
+  .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 32px; }
+  .step { background: var(--bg-elev); border: 1px solid var(--border); border-radius: 16px; padding: 40px 32px; position: relative; transition: all 0.3s; }
+  .step:hover { border-color: var(--accent); transform: translateY(-4px); }
+  .step-num { position: absolute; top: -16px; left: 32px; background: var(--accent); color: white; width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 700; }
+  .step h3 { font-size: 20px; font-weight: 600; margin-bottom: 12px; margin-top: 8px; }
+  .step p { color: var(--text-muted); font-size: 15px; line-height: 1.7; }
+  .features { background: var(--bg-elev); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+  .features-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 48px; max-width: 1000px; margin: 0 auto; }
+  .feature { display: flex; gap: 20px; }
+  .feature-icon { width: 48px; height: 48px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 20px; flex-shrink: 0; }
+  .feature h3 { font-size: 18px; font-weight: 600; margin-bottom: 8px; }
+  .feature p { color: var(--text-muted); font-size: 15px; line-height: 1.7; }
+  /* Pricing */
+  .pricing-cards { display: grid; grid-template-columns: repeat(2, 1fr); gap: 32px; max-width: 800px; margin: 0 auto; }
+  .pricing-card { background: var(--bg-elev); border: 1px solid var(--border); border-radius: 20px; padding: 40px; position: relative; }
+  .pricing-card.featured { border-color: var(--accent); background: linear-gradient(180deg, var(--bg-elev) 0%, rgba(229,9,20,0.05) 100%); }
+  .popular-badge { position: absolute; top: -12px; right: 24px; background: var(--accent); color: white; padding: 6px 16px; border-radius: 100px; font-size: 12px; font-weight: 600; }
+  .pricing-header { margin-bottom: 32px; }
+  .pricing-name { font-size: 14px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.1em; color: var(--text-muted); margin-bottom: 8px; }
+  .pricing-price { font-size: 48px; font-weight: 700; display: flex; align-items: baseline; gap: 4px; }
+  .pricing-price span { font-size: 16px; font-weight: 400; color: var(--text-muted); }
+  .pricing-desc { color: var(--text-muted); font-size: 14px; margin-top: 8px; }
+  .pricing-features { list-style: none; margin-bottom: 32px; }
+  .pricing-features li { padding: 12px 0; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 12px; font-size: 15px; }
+  .pricing-features li::before { content: '✓'; color: var(--accent); font-weight: 700; }
+  .pricing-features li.disabled { color: var(--text-muted); text-decoration: line-through; }
+  .pricing-features li.disabled::before { content: '✗'; color: var(--text-muted); }
+  .btn-full { width: 100%; justify-content: center; }
+  .btn-secondary { background: transparent; border: 1px solid var(--border); color: var(--text); }
+  .btn-secondary:hover { background: var(--surface); transform: none; }
+  .honest-section { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 40px; max-width: 800px; margin: 80px auto 0; text-align: center; }
+  .honest-section h3 { font-size: 18px; font-weight: 600; margin-bottom: 12px; display: flex; align-items: center; justify-content: center; gap: 8px; }
+  .honest-section p { color: var(--text-muted); font-size: 15px; line-height: 1.8; max-width: 600px; margin: 0 auto; }
+  footer { border-top: 1px solid var(--border); padding: 60px 48px; text-align: center; }
+  .footer-logo { font-family: 'Playfair Display', serif; font-size: 24px; font-weight: 600; margin-bottom: 16px; display: flex; align-items: center; justify-content: center; gap: 8px; }
+  .footer-logo::before { content: '🎬'; color: var(--accent); }
+  .footer-tagline { color: var(--text-muted); font-size: 14px; margin-bottom: 32px; }
+  .footer-links { display: flex; justify-content: center; gap: 32px; margin-bottom: 32px; }
+  .footer-links a { color: var(--text-muted); text-decoration: none; font-size: 14px; transition: color 0.2s; }
+  .footer-links a:hover { color: var(--text); }
+  .footer-copy { color: var(--text-muted); font-size: 13px; }
+  .input-error { color: #ff6b6b; font-size: 13px; text-align: center; margin-top: 8px; min-height: 20px; }
+  /* Result Card */
+  .result-card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 32px; max-width: 600px; margin: 24px auto 0; display: none; animation: fadeSlideIn 0.4s ease; }
+  .result-card.visible { display: block; }
+  .result-card.error-card { border-color: rgba(229,9,20,0.4); background: rgba(229,9,20,0.05); }
+  @keyframes fadeSlideIn { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+  .result-label { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.15em; color: var(--accent); margin-bottom: 12px; }
+  .result-title { font-family: 'Playfair Display', serif; font-size: 28px; font-weight: 600; margin-bottom: 4px; }
+  .result-year { color: var(--gold); font-size: 16px; font-weight: 500; margin-bottom: 16px; }
+  .result-meta { display: flex; gap: 16px; flex-wrap: wrap; margin-bottom: 20px; }
+  .result-badge { background: var(--bg-elev); border: 1px solid var(--border); padding: 6px 14px; border-radius: 100px; font-size: 13px; color: var(--text-muted); }
+  .result-badge strong { color: var(--text); }
+  .result-divider { border: none; border-top: 1px solid var(--border); margin: 20px 0; }
+  .result-section-title { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.1em; color: var(--text-muted); margin-bottom: 10px; }
+  .result-summary { color: var(--text-muted); font-size: 15px; line-height: 1.7; margin-bottom: 20px; }
+  .result-tags { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 20px; }
+  .result-tag { background: var(--bg); border: 1px solid var(--border); color: var(--text-muted); padding: 5px 12px; border-radius: 6px; font-size: 13px; }
+  .result-error-msg { color: var(--text-muted); font-size: 15px; line-height: 1.7; }
+  .result-error-msg strong { color: var(--text); display: block; font-size: 17px; margin-bottom: 8px; }
+  /* Premium result sections */
+  .premium-section { margin-top: 20px; }
+  .cast-grid { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
+  .cast-pill {
+    background: var(--bg-elev); border: 1px solid var(--border); border-radius: 8px;
+    padding: 8px 14px; font-size: 13px;
+  }
+  .cast-pill .cast-name { color: var(--text); font-weight: 500; }
+  .cast-pill .cast-role { color: var(--text-muted); font-size: 12px; }
+  .director-card {
+    background: var(--bg-elev); border: 1px solid var(--border); border-radius: 10px;
+    padding: 16px; margin-top: 10px;
+  }
+  .director-name { font-weight: 600; font-size: 15px; margin-bottom: 6px; }
+  .director-films { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .director-film-tag { background: var(--surface); border: 1px solid var(--border); color: var(--text-muted); padding: 4px 10px; border-radius: 6px; font-size: 12px; }
+  .related-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-top: 10px; }
+  .related-item { background: var(--bg-elev); border: 1px solid var(--border); border-radius: 8px; padding: 12px; }
+  .related-title { font-weight: 600; font-size: 14px; }
+  .related-reason { color: var(--text-muted); font-size: 12px; margin-top: 3px; }
+  .watch-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .watch-link { display: flex; align-items: center; gap: 6px; background: var(--bg-elev); border: 1px solid var(--border); border-radius: 8px; padding: 8px 14px; font-size: 13px; font-weight: 500; color: var(--text); text-decoration: none; transition: border-color 0.2s; }
+  .watch-link:hover { border-color: var(--gold); color: var(--gold); }
+  /* Premium gate teaser */
+  .premium-gate {
+    margin-top: 20px; background: var(--premium-bg);
+    border: 1px solid rgba(212,165,116,0.25); border-radius: 12px;
+    padding: 20px; text-align: center;
+  }
+  .premium-gate-title { font-size: 14px; font-weight: 600; color: var(--gold); margin-bottom: 6px; }
+  .premium-gate-text { font-size: 13px; color: var(--text-muted); margin-bottom: 14px; }
+  .btn-gold { background: var(--gold); color: #0a0a0f; border: none; padding: 11px 24px; border-radius: 8px; font-size: 14px; font-weight: 700; cursor: pointer; transition: all 0.2s; }
+  .btn-gold:hover { opacity: 0.9; transform: translateY(-1px); }
+  /* Loading shimmer */
+  .shimmer-card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 32px; max-width: 600px; margin: 24px auto 0; display: none; }
+  .shimmer-card.visible { display: block; }
+  .shimmer-line { height: 14px; border-radius: 6px; background: linear-gradient(90deg, var(--bg-elev) 25%, var(--border) 50%, var(--bg-elev) 75%); background-size: 200% 100%; animation: shimmer 1.4s infinite; margin-bottom: 12px; }
+  .shimmer-line.wide { width: 60%; }
+  .shimmer-line.short { width: 30%; }
+  .shimmer-line.full { width: 100%; }
+  @keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+  /* ===================== MODAL SYSTEM ===================== */
+  .modal-overlay {
+    position: fixed; inset: 0; z-index: 500;
+    background: rgba(0,0,0,0.75); backdrop-filter: blur(8px);
+    display: flex; align-items: center; justify-content: center;
+    padding: 24px; opacity: 0; pointer-events: none;
+    transition: opacity 0.25s;
+  }
+  .modal-overlay.active { opacity: 1; pointer-events: all; }
+  .modal {
+    background: var(--bg-elev); border: 1px solid var(--border); border-radius: 20px;
+    padding: 40px; width: 100%; max-width: 440px;
+    transform: translateY(20px); transition: transform 0.25s;
+    position: relative;
+  }
+  .modal-overlay.active .modal { transform: translateY(0); }
+  .modal-close {
+    position: absolute; top: 16px; right: 20px;
+    background: none; border: none; color: var(--text-muted); font-size: 24px;
+    cursor: pointer; line-height: 1; padding: 4px 8px; border-radius: 6px;
+    transition: color 0.2s; width: 32px; height: 32px; display: flex; align-items: center; justify-content: center;
+  }
+  .modal-close:hover { color: var(--text); }
+  .modal-close::before { content: '✕'; }
+  .modal-logo { font-family: 'Playfair Display', serif; font-size: 22px; font-weight: 600; margin-bottom: 6px; display: flex; align-items: center; gap: 6px; }
+  .modal-logo::before { content: '🎬'; color: var(--accent); font-size: 18px; }
+  .modal-title { font-size: 22px; font-weight: 700; margin-bottom: 6px; }
+  .modal-sub { color: var(--text-muted); font-size: 14px; margin-bottom: 28px; }
+  /* Social auth buttons - Google only for now */
+  .social-btns { display: flex; flex-direction: column; gap: 10px; margin-bottom: 20px; }
+  .social-btn {
+    display: flex; align-items: center; gap: 12px;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+    padding: 13px 18px; font-size: 14px; font-weight: 500; cursor: pointer; color: var(--text);
+    transition: border-color 0.2s, background 0.2s;
+  }
+  .social-btn:hover { border-color: rgba(255,255,255,0.2); background: rgba(255,255,255,0.04); }
+  .social-btn svg { flex-shrink: 0; }
+  .divider-row { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; }
+  .divider-row hr { flex: 1; border: none; border-top: 1px solid var(--border); }
+  .divider-row span { color: var(--text-muted); font-size: 12px; }
+  /* Form fields */
+  .field { margin-bottom: 14px; }
+  .field label { display: block; font-size: 13px; font-weight: 500; margin-bottom: 6px; color: var(--text-muted); }
+  .field input {
+    width: 100%; background: var(--surface); border: 1px solid var(--border);
+    border-radius: 8px; padding: 12px 16px; color: var(--text); font-size: 15px; outline: none;
+    transition: border-color 0.2s;
+  }
+  .field input:focus { border-color: var(--accent); }
+  .field input::placeholder { color: #555566; }
+  .btn-submit {
+    width: 100%; background: var(--accent); color: white; border: none;
+    padding: 14px; border-radius: 10px; font-size: 15px; font-weight: 600;
+    cursor: pointer; transition: background 0.2s; margin-top: 4px;
+  }
+  .btn-submit:hover { background: var(--accent-hover); }
+  .modal-switch { text-align: center; margin-top: 16px; font-size: 13px; color: var(--text-muted); }
+  .modal-switch a { color: var(--text); text-decoration: underline; cursor: pointer; }
+  .modal-err { color: #ff6b6b; font-size: 13px; margin-top: 10px; min-height: 18px; }
+  /* Payment modal */
+  .plan-preview {
+    background: var(--premium-bg); border: 1px solid rgba(212,165,116,0.3);
+    border-radius: 12px; padding: 20px; margin-bottom: 24px;
+  }
+  .plan-preview-name { font-size: 13px; font-weight: 600; color: var(--gold); text-transform: uppercase; letter-spacing: 0.1em; margin-bottom: 4px; }
+  .plan-preview-price { font-size: 36px; font-weight: 700; }
+  .plan-preview-price span { font-size: 15px; color: var(--text-muted); font-weight: 400; }
+  .plan-preview-perks { list-style: none; margin-top: 14px; }
+  .plan-preview-perks li { font-size: 13px; color: var(--text-muted); padding: 5px 0; display: flex; align-items: center; gap: 8px; }
+  .plan-preview-perks li::before { content: '✓'; color: var(--gold); font-weight: 700; }
+  .btn-pay { width: 100%; border: none; padding: 15px; border-radius: 10px; font-size: 15px; font-weight: 700; cursor: pointer; transition: opacity 0.2s; margin-bottom: 10px; }
+  .btn-pay:hover { opacity: 0.9; }
+  .btn-flutterwave { background: #F5A623; color: #0a0a0f; }
+  .pay-note { text-align: center; font-size: 12px; color: var(--text-muted); }
+  .pay-note a { color: var(--text-muted); }
+  /* Limit hit modal */
+  .limit-icon { font-size: 48px; margin-bottom: 16px; text-align: center; }
+  .limit-title { font-size: 22px; font-weight: 700; text-align: center; margin-bottom: 8px; }
+  .limit-sub { color: var(--text-muted); font-size: 15px; text-align: center; margin-bottom: 28px; line-height: 1.6; }
+  .limit-perks { list-style: none; margin-bottom: 28px; }
+  .limit-perks li { padding: 10px 0; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 10px; font-size: 14px; }
+  .limit-perks li::before { content: '★'; color: var(--gold); font-size: 10px; }
+  .limit-reset { text-align: center; font-size: 13px; color: var(--text-muted); margin-top: 12px; }
+  /* Country selector */
+  .country-select { margin-bottom: 20px; }
+  .country-select label { display: block; font-size: 13px; font-weight: 500; margin-bottom: 6px; color: var(--text-muted); }
+  .country-select select {
+    width: 100%; background: var(--surface); border: 1px solid var(--border);
+    border-radius: 8px; padding: 12px 16px; color: var(--text); font-size: 15px; outline: none;
+  }
+  /* Responsive */
+  @media (max-width: 768px) {
+    nav { padding: 20px 24px; }
+    .nav-links { display: none; }
+    .section { padding: 80px 24px; }
+    .steps { grid-template-columns: 1fr; }
+    .features-grid { grid-template-columns: 1fr; }
+    .pricing-cards { grid-template-columns: 1fr; }
+    .demo-box { flex-direction: column; }
+    .btn-primary { justify-content: center; }
+    .related-grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+  <div class="grain"></div>
+
+  <!-- ===== NAV ===== -->
+  <nav>
+    <div class="logo">ClipTrace</div>
+    <div class="nav-links">
+      <a href="#how">How it Works</a>
+      <a href="#features">Features</a>
+      <a href="#opensource">Open Source</a>
+    </div>
+  </nav>
+
+  <!-- ===== HERO ===== -->
+  <section class="hero">
+    <div class="hero-bg"></div>
+    <div class="hero-content">
+      <div class="badge">Now in Beta</div>
+      <h1>Find any movie from <span>just a clip</span></h1>
+      <p class="hero-sub">
+        Paste a URL from TikTok, YouTube, or X. ClipTrace analyzes the context and tells you exactly what movie that clip is from, then helps you discover what to watch next.
+      </p>
+
+      <!-- Usage bar - DISPLAY ONLY (server enforces limits) -->
+      <div class="usage-bar-wrap" id="usageBarWrap">
+        <div class="usage-bar-label">
+          <span id="usageLabel">Loading...</span>
+          <span style="color:var(--text-muted)">Resets midnight UTC</span>
+        </div>
+        <div class="usage-bar-track"><div class="usage-bar-fill" id="usageBarFill" style="width:0%"></div></div>
+      </div>
+
+      <div class="demo-box">
+        <input type="text" class="demo-input" placeholder="Paste clip URL from TikTok, YouTube, X..." id="urlInput"/>
+        <button class="btn-primary" id="traceBtn">Trace Movie 🔍</button>
+      </div>
+      <p id="inputError" class="input-error"></p>
+
+      <p class="hero-note" id="heroNote">
+        <span>Free &amp; open source.</span> 10 searches per day per IP. Resets at midnight UTC.
+      </p>
+
+      <!-- Shimmer -->
+      <div class="shimmer-card" id="shimmerCard">
+        <div class="shimmer-line short"></div>
+        <div class="shimmer-line wide" style="height:28px;margin-bottom:8px"></div>
+        <div class="shimmer-line short" style="width:20%"></div>
+        <hr class="result-divider">
+        <div class="shimmer-line full"></div>
+        <div class="shimmer-line full"></div>
+        <div class="shimmer-line" style="width:70%"></div>
+      </div>
+
+      <!-- Result card -->
+      <div class="result-card" id="resultCard">
+        <div class="result-label">🎬 Movie Identified</div>
+        <div class="result-title" id="resTitle"></div>
+        <div class="result-year" id="resYear"></div>
+        <div class="result-meta" id="resMeta"></div>
+        <hr class="result-divider">
+        <div class="result-section-title">Overview</div>
+        <p class="result-summary" id="resSummary"></p>
+        <div class="result-tags" id="resTags"></div>
+
+        <!-- Full result sections (always free) -->
+        <div id="premiumSections">
+          <hr class="result-divider">
+          <div class="premium-section">
+            <div class="result-section-title">Cast</div>
+            <div class="cast-grid" id="resCast"></div>
+          </div>
+          <hr class="result-divider">
+          <div class="premium-section">
+            <div class="result-section-title">Director</div>
+            <div class="director-card" id="resDirector"></div>
+          </div>
+          <hr class="result-divider">
+          <div class="premium-section">
+            <div class="result-section-title">You might also like</div>
+            <div class="related-grid" id="resRelated"></div>
+          </div>
+          <hr class="result-divider">
+          <div class="premium-section">
+            <div class="result-section-title">Where to Watch</div>
+            <div class="watch-links" id="resWatch"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Error card -->
+      <div class="result-card error-card" id="errorCard">
+        <div class="result-error-msg">
+          <strong id="errTitle"></strong>
+          <span id="errMsg"></span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== HOW IT WORKS ===== -->
+  <section class="section" id="how">
+    <div class="section-header">
+      <div class="section-label">How It Works</div>
+      <h2>From clip to cinema in seconds</h2>
+      <p class="section-sub">No more "what movie is this from?" comments. Just paste, trace, discover.</p>
+    </div>
+    <div class="steps">
+      <div class="step"><div class="step-num">1</div><h3>Paste the URL</h3><p>Copy any link from TikTok, YouTube Shorts, X, Instagram Reels, or wherever you saw that clip.</p></div>
+      <div class="step"><div class="step-num">2</div><h3>AI Analysis</h3><p>Our system searches the web for metadata, titles, descriptions, and context around that URL to identify the source.</p></div>
+      <div class="step"><div class="step-num">3</div><h3>Discover More</h3><p>Get the movie name, cast details, director filmography, and personalized recommendations for what to watch next.</p></div>
+    </div>
+  </section>
+
+  <!-- ===== FEATURES ===== -->
+  <section class="section features" id="features">
+    <div class="section-header">
+      <div class="section-label">Features</div>
+      <h2>More than just a movie finder</h2>
+      <p class="section-sub">ClipTrace becomes your personal film curator once it knows what you like.</p>
+    </div>
+    <div class="features-grid">
+      <div class="feature"><div class="feature-icon">⚡</div><div><h3>Instant Identification</h3><p>Paste any clip URL and get the movie title and release year within seconds. Works with edited clips, memes, and reaction videos.</p></div></div>
+      <div class="feature"><div class="feature-icon">🎭</div><div><h3>Cast & Crew Deep Dive</h3><p>See notable actors in the film, then explore their filmographies. Find hidden gems starring your favorite performers.</p></div></div>
+      <div class="feature"><div class="feature-icon">🎬</div><div><h3>Director Filmography</h3><p>Loved the style? Instantly see other movies by the same director. Build your watchlist around auteurs you admire.</p></div></div>
+      <div class="feature"><div class="feature-icon">🤖</div><div><h3>Smart Recommendations</h3><p>AI-powered suggestions based on the cast, genre, and director patterns. The more you trace, the better it gets.</p></div></div>
+    </div>
+    <div class="honest-section">
+      <h3>🎭 The honest bit</h3>
+      <p>AI can't actually watch videos yet. ClipTrace works by analyzing the metadata, titles, descriptions, and web context attached to your URL. It works brilliantly for popular clips and viral moments, but may struggle with extremely obscure or unlabeled content. We're building toward true video analysis as the tech improves.</p>
+    </div>
+  </section>
+
+  <!-- ===== OPEN SOURCE ===== -->
+  <section class="section" id="opensource">
+    <div class="section-header">
+      <div class="section-label">Open Source</div>
+      <h2>Free forever. No paywall.</h2>
+      <p class="section-sub">ClipTrace is an independent open-source project. Every feature is free - the only limit is a small daily cap that keeps the AI bill sustainable.</p>
+    </div>
+    <div class="pricing-cards" style="grid-template-columns:1fr;max-width:640px">
+      <div class="pricing-card featured">
+        <div class="pricing-header">
+          <div class="pricing-name">Community Edition</div>
+          <div class="pricing-price">$0<span>/forever</span></div>
+          <div class="pricing-desc">MIT licensed | self-hostable | contributions welcome</div>
+        </div>
+        <ul class="pricing-features">
+          <li>3 searches/day as a guest</li>
+          <li>10 searches/day when signed in</li>
+          <li>Movie name, year, genre &amp; confidence</li>
+          <li>Cast, director, related titles &amp; watch links</li>
+          <li>Source code you can run and improve</li>
+        </ul>
+        <a class="btn-primary btn-full" href="https://github.com/BluCrest" target="_blank" rel="noopener" style="display:block;text-align:center;text-decoration:none">View on GitHub</a>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <div class="footer-logo">ClipTrace</div>
+    <p class="footer-tagline">The trust layer for movie discovery</p>
+    <div class="footer-links">
+      <a href="https://twitter.com/cliptrace" target="_blank" rel="noopener">Twitter</a>
+      <a href="https://github.com/BluCrest" target="_blank" rel="noopener">GitHub</a>
+      <a href="mailto:cliptrace@gmail.com">Contact</a>
+    </div>
+    <p class="footer-copy">© 2026 ClipTrace. A Point Woebegone product.</p>
+  </footer><!-- ===================== LIMIT MODAL ===================== -->
+  <div class="modal-overlay" id="limitModal">
+    <div class="modal">
+      <button class="modal-close" onclick="closeModal('limitModal')" aria-label="Close"></button>
+      <div class="limit-icon">⛔</div>
+      <div class="limit-title">You've hit your daily limit</div>
+      <div class="limit-sub">The daily cap keeps ClipTrace free for everyone. Limits are per IP and reset at midnight UTC.</div>
+      <button class="btn-primary btn-full" onclick="closeModal('limitModal')">Got it</button>
+      <div class="limit-reset">Caps reset at midnight UTC.</div>
+    </div>
+  </div>
+
+  <!-- ===================== SCRIPTS ===================== -->
+  <script>
+  // ── CONFIGURATION ──
+  const API_URL = '/api/analyze';
+  // ── APP STATE ──
+  let appState = {
+    usageToday: 0,
+    dailyLimit: 10,
+    lastResult: null
+  };
+  // ── NAV UI ──
+  function refreshNavUI() {
+    const usageWrap = document.getElementById('usageBarWrap');
+    if (usageWrap) usageWrap.style.display = 'block';
+    updateUsageDisplay();
+  }
+
+  function updateUsageDisplay() {
+    const limit = appState.dailyLimit || 10;
+    const pct = Math.min((appState.usageToday / limit) * 100, 100);
+    document.getElementById('usageLabel').textContent = appState.usageToday + ' / ' + limit + ' searches used today';
+    const fill = document.getElementById('usageBarFill');
+    fill.style.width = pct + '%';
+    fill.className = 'usage-bar-fill' + (pct >= 100 ? ' full' : pct >= 66 ? ' warn' : '');
+  }
+  // ── MODAL HELPERS ──
+  function openModal(id) { document.getElementById(id).classList.add('active'); }
+  function closeModal(id) { document.getElementById(id).classList.remove('active'); }
+
+  document.querySelectorAll('.modal-overlay').forEach(overlay => {
+    overlay.addEventListener('click', e => {
+      if (e.target === overlay) overlay.classList.remove('active');
+    });
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') document.querySelectorAll('.modal-overlay.active').forEach(m => m.classList.remove('active'));
+  });
+
+  // ── SEARCH / TRACE ── SERVER-SIDE RATE LIMITING
+  const traceBtn = document.getElementById('traceBtn');
+  const input = document.getElementById('urlInput');
+  const inputErr = document.getElementById('inputError');
+  const shimmer = document.getElementById('shimmerCard');
+  const resultCard = document.getElementById('resultCard');
+  const errorCard = document.getElementById('errorCard');
+
+  function showOnly(card) {
+    shimmer.classList.remove('visible');
+    resultCard.classList.remove('visible');
+    errorCard.classList.remove('visible');
+    if (card) { 
+      card.classList.add('visible'); 
+      card.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); 
+    }
+  }
+
+  function showError(title, msg) {
+    document.getElementById('errTitle').textContent = title;
+    document.getElementById('errMsg').textContent = msg;
+    showOnly(errorCard);
+  }
+
+  traceBtn.addEventListener('click', async () => {
+    const url = input.value.trim();
+    if (!url) { 
+      inputErr.textContent = '⚠ Please paste a URL first.'; 
+      input.focus(); 
+      return; 
+    }
+    inputErr.textContent = '';
+
+    const originalHTML = traceBtn.innerHTML;
+    traceBtn.innerHTML = '<span style="display:inline-flex;align-items:center;gap:8px">⏳ Tracing...</span>';
+    traceBtn.disabled = true;
+    showOnly(shimmer);
+
+    try {
+      const headers = { 'Content-Type': 'application/json' };
+
+      const response = await fetch(API_URL, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ url })
+      });
+
+      const data = await response.json();
+
+      if (response.status === 429) {
+        // Rate limited by server
+        openModal('limitModal');
+        showOnly(null);
+        return;
+      }
+
+      if (!response.ok) {
+        throw new Error(data.error || `Server error ${response.status}`);
+      }
+
+      if (data.success && data.result) {
+        const r = data.result;
+        appState.lastResult = r;
+
+        // Update usage from server response (trust server, not localStorage)
+        if (typeof data.remaining === 'number') {
+          appState.dailyLimit = data.limit || appState.dailyLimit;
+          appState.usageToday = Math.max(0, appState.dailyLimit - data.remaining);
+          updateUsageDisplay();
+        }
+
+        document.getElementById('resTitle').textContent = r.movieName || 'Unknown Title';
+        document.getElementById('resYear').textContent = r.year ? `📅 ${r.year}` : '';
+        document.getElementById('resMeta').innerHTML = `
+          <div class="result-badge"><strong>Genre:</strong> ${r.genres?.join(', ') || 'N/A'}</div>
+          <div class="result-badge"><strong>Rating:</strong> ${r.rating || 'N/A'}</div>
+          ${r.director ? `<div class="result-badge"><strong>Director:</strong> ${typeof r.director === 'string' ? r.director : r.director.name}</div>` : ''}
+        `;
+        document.getElementById('resSummary').textContent = r.summary || 'No summary available.';
+        document.getElementById('resTags').innerHTML = (r.tags || [])
+          .map(tag => `<span class="result-tag">${tag}</span>`)
+          .join('');
+
+        renderExtraSections(r);
+        showOnly(resultCard);
+
+        // Daily cap notice
+        if (data.remaining === 0) {
+          setTimeout(() => {
+            const nudge = document.createElement('div');
+            nudge.style.cssText = 'text-align:center;margin-top:16px;font-size:13px;color:#8a8a9a;';
+            nudge.textContent = 'That was your last search for today. The cap resets at midnight UTC.';
+            resultCard.appendChild(nudge);
+          }, 600);
+        }
+
+      } else {
+        showError('Movie not found', data.error || 'Could not identify this movie. Try a different clip or URL.');
+      }
+    } catch(err) {
+      if (err.message.includes('Failed to fetch') || err.message.includes('NetworkError')) {
+        showError('Cannot reach server', 'The ClipTrace backend is not responding. Please try again in a moment.');
+      } else {
+        showError('Something went wrong', err.message || 'Please check the URL and try again.');
+      }
+    } finally {
+      traceBtn.innerHTML = originalHTML;
+      traceBtn.disabled = false;
+    }
+  });
+
+  // Clear inline error on typing
+  input.addEventListener('input', () => { inputErr.textContent = ''; });
+
+  // RENDER EXTRA SECTIONS
+  function renderExtraSections(result) {
+
+    // Cast
+    const castContainer = document.getElementById('resCast');
+    if (castContainer && result.cast && result.cast.length > 0) {
+      castContainer.innerHTML = result.cast
+        .map(actor => `
+          <div class="cast-pill">
+            <div class="cast-name">${actor.name}</div>
+            <div class="cast-role">${actor.role || 'Cast'}</div>
+          </div>`)
+        .join('');
+    }
+
+    // Director
+    const directorContainer = document.getElementById('resDirector');
+    if (directorContainer && result.director && typeof result.director === 'object') {
+      directorContainer.innerHTML = `
+        <div class="director-name">${result.director.name}</div>
+        <div class="director-films">
+          ${(result.director.filmography || []).slice(0, 5)
+            .map(film => `<span class="director-film-tag">${film}</span>`)
+            .join('')}
+        </div>`;
+    }
+
+    // Related movies
+    const relatedContainer = document.getElementById('resRelated');
+    if (relatedContainer && result.relatedMovies && result.relatedMovies.length > 0) {
+      relatedContainer.innerHTML = result.relatedMovies
+        .map(movie => `
+          <div class="related-item">
+            <div class="related-title">${movie.title}</div>
+            <div class="related-reason">${movie.reason || 'Similar'}</div>
+          </div>`)
+        .join('');
+    }
+
+    // Watch links
+    const watchContainer = document.getElementById('resWatch');
+    if (watchContainer && result.watchLinks && result.watchLinks.length > 0) {
+      watchContainer.innerHTML = result.watchLinks
+        .map(link => `
+          <a href="${link.url}" target="_blank" rel="noopener noreferrer" class="watch-link">
+            ${link.platform} ↗
+          </a>`)
+        .join('');
+    }
+  }
+
+  // INITIALIZE
+  refreshNavUI();
+  fetch('/api/health').then(r => r.json()).then(h => {
+    if (h && h.dailyLimit) { appState.dailyLimit = h.dailyLimit; updateUsageDisplay(); }
+  }).catch(() => {});
+  </script>
+</body>
+</html>

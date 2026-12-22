@@ -38,7 +38,7 @@ async function tryOEmbed(url) {
   try {
     const response = await axios.get(provider.endpoint(url), {
       timeout: 8000,
-      headers: { 'User-Agent': 'Clipscene/1.0 (movie identification service)' }
+      headers: { 'User-Agent': 'ClipTrace/1.0 (movie identification service)' }
     });
 
     const data = response.data;

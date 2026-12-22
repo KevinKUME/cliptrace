@@ -41,11 +41,11 @@ async function imageToBase64(imageUrl) {
       responseType: 'arraybuffer',
       timeout: 5000,
       headers: {
-        'User-Agent': 'Mozilla/5.0 (compatible; Clipscene/1.0)'
+        'User-Agent': 'Mozilla/5.0 (compatible; ClipTrace/1.0)'
       }
     });
 
-    const buffer = Buffer.from(response.data, 'binary');
+    const buffer = Buffer.from(response.data);
     const base64 = buffer.toString('base64');
 
     // Detect content type from response headers or default to jpeg

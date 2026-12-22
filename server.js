@@ -1,36 +1,30 @@
+const path = require('path');
 const express = require('express');
 const cors = require('cors');
-const admin = require('firebase-admin');
 require('dotenv').config();
 
-// ─── Initialize Firebase Admin ──────────────────────────────────────────────
-// Download service account JSON from Firebase Console → Project Settings → Service Accounts
-admin.initializeApp({
-  credential: admin.credential.cert({
-    projectId: process.env.FIREBASE_PROJECT_ID,
-    clientEmail: process.env.FIREBASE_CLIENT_EMAIL,
-    privateKey: process.env.FIREBASE_PRIVATE_KEY?.replace(/\\n/g, '\n')
-  })
-});
-
+const { DAILY_LIMIT } = require('./middleware/rateLimit');
 const analyzeRoute = require('./routes/analyze');
-const paymentRoute = require('./routes/payment');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+const PUBLIC_DIR = path.join(__dirname, 'public');
+const aiConfigured = Boolean(process.env.NVIDIA_API_KEY);
+
+// Behind a tunnel/reverse proxy, trust X-Forwarded-For for per-IP caps.
+app.set('trust proxy', process.env.TRUST_PROXY === '0' ? false : 1);
 
 // ─── CORS ────────────────────────────────────────────────────────────────────
-// STRICT: Only allow your frontend domain
 const allowedOrigins = [
-  process.env.ALLOWED_ORRIGIN || 'https://clipscene.pointwoebegone.com',
-  'http://localhost:3000', // Dev only
+  process.env.ALLOWED_ORIGIN || 'https://cliptrace.pointwoebegone.com',
+  'http://localhost:3000',
+  'http://127.0.0.1:3000',
   'http://localhost:5500',
   'http://127.0.0.1:5500'
 ].filter(Boolean);
 
 app.use(cors({
   origin: function(origin, callback) {
-    // Allow requests with no origin (mobile apps, curl, etc)
     if (!origin) return callback(null, true);
     if (allowedOrigins.includes(origin)) return callback(null, true);
     callback(new Error('Not allowed by CORS'));
@@ -49,7 +43,7 @@ app.use((req, res, next) => {
   next();
 });
 
-// ─── Body parsing ─────────────────────────────────────────────────────────────
+// ─── Body parsing ────────────────────────────────────────────────────────────
 app.use(express.json({ limit: '10kb' }));
 
 // ─── Request logging (dev) ───────────────────────────────────────────────────
@@ -60,27 +54,34 @@ if (process.env.NODE_ENV !== 'production') {
   });
 }
 
-// ─── Routes ───────────────────────────────────────────────────────────────────
+// ─── API routes ──────────────────────────────────────────────────────────────
 app.use('/api/analyze', analyzeRoute);
-app.use('/api/verify-payment', paymentRoute);
 
-// ─── Health check ─────────────────────────────────────────────────────────────
+// ─── Frontend (static single-page app) ──────────────────────────────────────
+app.use(express.static(PUBLIC_DIR));
 app.get('/', (req, res) => {
+  res.sendFile(path.join(PUBLIC_DIR, 'index.html'));
+});
+
+// ─── Health check ────────────────────────────────────────────────────────────
+app.get('/api/health', (req, res) => {
   res.json({
     status: 'ok',
-    service: 'Clipscene API',
-    version: '2.0.0',
+    service: 'ClipTrace API',
+    version: '3.1.0',
     timestamp: new Date().toISOString(),
-    environment: process.env.NODE_ENV || 'development'
+    environment: process.env.NODE_ENV || 'development',
+    ai: aiConfigured ? 'configured' : 'missing-key',
+    dailyLimit: DAILY_LIMIT
   });
 });
 
-// ─── 404 handler ──────────────────────────────────────────────────────────────
+// ─── API 404 handler ─────────────────────────────────────────────────────────
 app.use((req, res) => {
   res.status(404).json({ error: 'Route not found' });
 });
 
-// ─── Global error handler ─────────────────────────────────────────────────────
+// ─── Global error handler ────────────────────────────────────────────────────
 app.use((err, req, res, next) => {
   console.error('[server] Unhandled error:', err.message);
   if (err.message === 'Not allowed by CORS') {
@@ -89,12 +90,13 @@ app.use((err, req, res, next) => {
   res.status(500).json({ error: 'Internal server error' });
 });
 
-// ─── Start ────────────────────────────────────────────────────────────────────
+// ─── Start ───────────────────────────────────────────────────────────────────
 app.listen(PORT, () => {
-  console.log(`✅ Clipscene API v2.0.0 running on port ${PORT}`);
+  console.log(`ClipTrace API v3.1.0 running on port ${PORT}`);
   console.log(`   Environment: ${process.env.NODE_ENV || 'development'}`);
+  console.log(`   AI: ${aiConfigured ? 'NVIDIA NIM configured' : 'NVIDIA_API_KEY missing'}`);
+  console.log(`   Daily limit: ${DAILY_LIMIT} per IP`);
   console.log(`   CORS origins: ${allowedOrigins.join(', ')}`);
-  console.log(`   Firebase project: ${process.env.FIREBASE_PROJECT_ID}`);
 });
 
 module.exports = app;
