@@ -1,692 +1,432 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-<meta charset="UTF-8"/>
-<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-<title>ClipTrace — Find Any Movie From a Clip</title>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Playfair+Display:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet"/>
-<style>
-  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
-  :root {
-    --bg: #0a0a0f;
-    --bg-elev: #12121a;
-    --surface: #1a1a24;
-    --text: #f0f0f5;
-    --text-muted: #8a8a9a;
-    --accent: #e50914;
-    --accent-hover: #b20710;
-    --gold: #d4a574;
-    --border: #2a2a3a;
-    --premium: #d4a574;
-    --premium-bg: rgba(212,165,116,0.08);
-  }
-  html { scroll-behavior: smooth; }
-  body { background: var(--bg); color: var(--text); font-family: 'Inter', sans-serif; line-height: 1.6; overflow-x: hidden; }
-  .grain {
-    position: fixed; inset: 0; pointer-events: none; z-index: 1000; opacity: 0.03;
-    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E");
-  }
-  /* Navigation */
-  nav {
-    position: fixed; top: 0; left: 0; right: 0;
-    padding: 24px 48px;
-    display: flex; justify-content: space-between; align-items: center;
-    z-index: 100;
-    background: linear-gradient(to bottom, var(--bg) 0%, transparent 100%);
-  }
-  .logo { font-family: 'Playfair Display', serif; font-size: 24px; font-weight: 600; letter-spacing: -0.02em; display: flex; align-items: center; gap: 8px; }
-  .logo::before { content: '🎬'; color: var(--accent); font-size: 20px; }
-  .nav-links { display: flex; gap: 32px; align-items: center; }
-  .nav-links a { color: var(--text-muted); text-decoration: none; font-size: 14px; font-weight: 500; transition: color 0.2s; }
-  .nav-links a:hover { color: var(--text); }
-  .btn-nav { background: transparent; border: 1px solid var(--border); color: var(--text); padding: 10px 20px; border-radius: 6px; font-size: 14px; font-weight: 500; cursor: pointer; transition: all 0.2s; }
-  .btn-nav:hover { border-color: var(--text); background: var(--surface); }
-  /* User avatar in nav */
-  .nav-user { display: flex; align-items: center; gap: 12px; }
-  .nav-avatar {
-    width: 36px; height: 36px; border-radius: 50%; background: var(--accent);
-    display: flex; align-items: center; justify-content: center;
-    font-size: 14px; font-weight: 600; cursor: pointer; border: 2px solid transparent;
-    transition: border-color 0.2s;
-  }
-  .nav-avatar:hover { border-color: var(--accent); }
-  .nav-avatar.premium-avatar { background: var(--gold); color: #0a0a0f; }
-  .nav-plan-badge {
-    font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 4px;
-    background: var(--premium-bg); color: var(--gold); border: 1px solid rgba(212,165,116,0.3);
-  }
-  .nav-plan-badge.free { background: var(--surface); color: var(--text-muted); border-color: var(--border); }
-  /* Hero */
-  .hero { min-height: 100vh; display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 120px 24px 80px; position: relative; overflow: hidden; }
-  .hero-bg {
-    position: absolute; inset: 0;
-    background: radial-gradient(ellipse 80% 50% at 50% -20%, rgba(229,9,20,0.15), transparent),
-                radial-gradient(ellipse 60% 40% at 80% 80%, rgba(212,165,116,0.08), transparent);
-    pointer-events: none;
-  }
-  .hero-content { max-width: 800px; text-align: center; position: relative; z-index: 2; }
-  .badge { display: inline-flex; align-items: center; gap: 8px; background: var(--surface); border: 1px solid var(--border); padding: 8px 16px; border-radius: 100px; font-size: 12px; font-weight: 500; color: var(--text-muted); margin-bottom: 32px; }
-  .badge::before { content: ''; width: 6px; height: 6px; background: #22c55e; border-radius: 50%; animation: pulse 2s infinite; }
-  @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
-  h1 { font-family: 'Playfair Display', serif; font-size: clamp(40px, 6vw, 72px); font-weight: 600; line-height: 1.1; margin-bottom: 24px; letter-spacing: -0.02em; }
-  h1 span { color: var(--gold); font-style: italic; }
-  .hero-sub { font-size: 18px; color: var(--text-muted); max-width: 560px; margin: 0 auto 48px; line-height: 1.7; }
-  /* Demo Input */
-  .demo-box { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 8px; max-width: 600px; margin: 0 auto 24px; display: flex; gap: 8px; box-shadow: 0 20px 60px rgba(0,0,0,0.5); }
-  .demo-input { flex: 1; background: transparent; border: none; padding: 16px 20px; color: var(--text); font-size: 15px; outline: none; }
-  .demo-input::placeholder { color: var(--text-muted); }
-  .btn-primary { background: var(--accent); color: white; border: none; padding: 16px 28px; border-radius: 10px; font-size: 15px; font-weight: 600; cursor: pointer; transition: all 0.2s; display: flex; align-items: center; gap: 8px; }
-  .btn-primary:hover { background: var(--accent-hover); transform: translateY(-1px); }
-  .hero-note { font-size: 13px; color: var(--text-muted); display: flex; align-items: center; justify-content: center; gap: 6px; }
-  /* Usage counter bar - DISPLAY ONLY, not enforcement */
-  .usage-bar-wrap { max-width: 600px; margin: 0 auto 16px; }
-  .usage-bar-label { display: flex; justify-content: space-between; font-size: 12px; color: var(--text-muted); margin-bottom: 6px; }
-  .usage-bar-track { height: 4px; background: var(--border); border-radius: 2px; overflow: hidden; }
-  .usage-bar-fill { height: 100%; background: var(--accent); border-radius: 2px; transition: width 0.5s ease; }
-  .usage-bar-fill.warn { background: #f59e0b; }
-  .usage-bar-fill.full { background: #ef4444; }
-  /* Sections */
-  .section { padding: 120px 48px; max-width: 1200px; margin: 0 auto; }
-  .section-header { text-align: center; margin-bottom: 80px; }
-  .section-label { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.2em; color: var(--accent); margin-bottom: 16px; }
-  h2 { font-family: 'Playfair Display', serif; font-size: clamp(32px, 4vw, 48px); font-weight: 600; margin-bottom: 16px; }
-  .section-sub { color: var(--text-muted); font-size: 17px; max-width: 600px; margin: 0 auto; }
-  .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 32px; }
-  .step { background: var(--bg-elev); border: 1px solid var(--border); border-radius: 16px; padding: 40px 32px; position: relative; transition: all 0.3s; }
-  .step:hover { border-color: var(--accent); transform: translateY(-4px); }
-  .step-num { position: absolute; top: -16px; left: 32px; background: var(--accent); color: white; width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 700; }
-  .step h3 { font-size: 20px; font-weight: 600; margin-bottom: 12px; margin-top: 8px; }
-  .step p { color: var(--text-muted); font-size: 15px; line-height: 1.7; }
-  .features { background: var(--bg-elev); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
-  .features-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 48px; max-width: 1000px; margin: 0 auto; }
-  .feature { display: flex; gap: 20px; }
-  .feature-icon { width: 48px; height: 48px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 20px; flex-shrink: 0; }
-  .feature h3 { font-size: 18px; font-weight: 600; margin-bottom: 8px; }
-  .feature p { color: var(--text-muted); font-size: 15px; line-height: 1.7; }
-  /* Pricing */
-  .pricing-cards { display: grid; grid-template-columns: repeat(2, 1fr); gap: 32px; max-width: 800px; margin: 0 auto; }
-  .pricing-card { background: var(--bg-elev); border: 1px solid var(--border); border-radius: 20px; padding: 40px; position: relative; }
-  .pricing-card.featured { border-color: var(--accent); background: linear-gradient(180deg, var(--bg-elev) 0%, rgba(229,9,20,0.05) 100%); }
-  .popular-badge { position: absolute; top: -12px; right: 24px; background: var(--accent); color: white; padding: 6px 16px; border-radius: 100px; font-size: 12px; font-weight: 600; }
-  .pricing-header { margin-bottom: 32px; }
-  .pricing-name { font-size: 14px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.1em; color: var(--text-muted); margin-bottom: 8px; }
-  .pricing-price { font-size: 48px; font-weight: 700; display: flex; align-items: baseline; gap: 4px; }
-  .pricing-price span { font-size: 16px; font-weight: 400; color: var(--text-muted); }
-  .pricing-desc { color: var(--text-muted); font-size: 14px; margin-top: 8px; }
-  .pricing-features { list-style: none; margin-bottom: 32px; }
-  .pricing-features li { padding: 12px 0; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 12px; font-size: 15px; }
-  .pricing-features li::before { content: '✓'; color: var(--accent); font-weight: 700; }
-  .pricing-features li.disabled { color: var(--text-muted); text-decoration: line-through; }
-  .pricing-features li.disabled::before { content: '✗'; color: var(--text-muted); }
-  .btn-full { width: 100%; justify-content: center; }
-  .btn-secondary { background: transparent; border: 1px solid var(--border); color: var(--text); }
-  .btn-secondary:hover { background: var(--surface); transform: none; }
-  .honest-section { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 40px; max-width: 800px; margin: 80px auto 0; text-align: center; }
-  .honest-section h3 { font-size: 18px; font-weight: 600; margin-bottom: 12px; display: flex; align-items: center; justify-content: center; gap: 8px; }
-  .honest-section p { color: var(--text-muted); font-size: 15px; line-height: 1.8; max-width: 600px; margin: 0 auto; }
-  footer { border-top: 1px solid var(--border); padding: 60px 48px; text-align: center; }
-  .footer-logo { font-family: 'Playfair Display', serif; font-size: 24px; font-weight: 600; margin-bottom: 16px; display: flex; align-items: center; justify-content: center; gap: 8px; }
-  .footer-logo::before { content: '🎬'; color: var(--accent); }
-  .footer-tagline { color: var(--text-muted); font-size: 14px; margin-bottom: 32px; }
-  .footer-links { display: flex; justify-content: center; gap: 32px; margin-bottom: 32px; }
-  .footer-links a { color: var(--text-muted); text-decoration: none; font-size: 14px; transition: color 0.2s; }
-  .footer-links a:hover { color: var(--text); }
-  .footer-copy { color: var(--text-muted); font-size: 13px; }
-  .input-error { color: #ff6b6b; font-size: 13px; text-align: center; margin-top: 8px; min-height: 20px; }
-  /* Result Card */
-  .result-card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 32px; max-width: 600px; margin: 24px auto 0; display: none; animation: fadeSlideIn 0.4s ease; }
-  .result-card.visible { display: block; }
-  .result-card.error-card { border-color: rgba(229,9,20,0.4); background: rgba(229,9,20,0.05); }
-  @keyframes fadeSlideIn { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
-  .result-label { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.15em; color: var(--accent); margin-bottom: 12px; }
-  .result-title { font-family: 'Playfair Display', serif; font-size: 28px; font-weight: 600; margin-bottom: 4px; }
-  .result-year { color: var(--gold); font-size: 16px; font-weight: 500; margin-bottom: 16px; }
-  .result-meta { display: flex; gap: 16px; flex-wrap: wrap; margin-bottom: 20px; }
-  .result-badge { background: var(--bg-elev); border: 1px solid var(--border); padding: 6px 14px; border-radius: 100px; font-size: 13px; color: var(--text-muted); }
-  .result-badge strong { color: var(--text); }
-  .result-divider { border: none; border-top: 1px solid var(--border); margin: 20px 0; }
-  .result-section-title { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.1em; color: var(--text-muted); margin-bottom: 10px; }
-  .result-summary { color: var(--text-muted); font-size: 15px; line-height: 1.7; margin-bottom: 20px; }
-  .result-tags { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 20px; }
-  .result-tag { background: var(--bg); border: 1px solid var(--border); color: var(--text-muted); padding: 5px 12px; border-radius: 6px; font-size: 13px; }
-  .result-error-msg { color: var(--text-muted); font-size: 15px; line-height: 1.7; }
-  .result-error-msg strong { color: var(--text); display: block; font-size: 17px; margin-bottom: 8px; }
-  /* Premium result sections */
-  .premium-section { margin-top: 20px; }
-  .cast-grid { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
-  .cast-pill {
-    background: var(--bg-elev); border: 1px solid var(--border); border-radius: 8px;
-    padding: 8px 14px; font-size: 13px;
-  }
-  .cast-pill .cast-name { color: var(--text); font-weight: 500; }
-  .cast-pill .cast-role { color: var(--text-muted); font-size: 12px; }
-  .director-card {
-    background: var(--bg-elev); border: 1px solid var(--border); border-radius: 10px;
-    padding: 16px; margin-top: 10px;
-  }
-  .director-name { font-weight: 600; font-size: 15px; margin-bottom: 6px; }
-  .director-films { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-  .director-film-tag { background: var(--surface); border: 1px solid var(--border); color: var(--text-muted); padding: 4px 10px; border-radius: 6px; font-size: 12px; }
-  .related-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-top: 10px; }
-  .related-item { background: var(--bg-elev); border: 1px solid var(--border); border-radius: 8px; padding: 12px; }
-  .related-title { font-weight: 600; font-size: 14px; }
-  .related-reason { color: var(--text-muted); font-size: 12px; margin-top: 3px; }
-  .watch-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
-  .watch-link { display: flex; align-items: center; gap: 6px; background: var(--bg-elev); border: 1px solid var(--border); border-radius: 8px; padding: 8px 14px; font-size: 13px; font-weight: 500; color: var(--text); text-decoration: none; transition: border-color 0.2s; }
-  .watch-link:hover { border-color: var(--gold); color: var(--gold); }
-  /* Premium gate teaser */
-  .premium-gate {
-    margin-top: 20px; background: var(--premium-bg);
-    border: 1px solid rgba(212,165,116,0.25); border-radius: 12px;
-    padding: 20px; text-align: center;
-  }
-  .premium-gate-title { font-size: 14px; font-weight: 600; color: var(--gold); margin-bottom: 6px; }
-  .premium-gate-text { font-size: 13px; color: var(--text-muted); margin-bottom: 14px; }
-  .btn-gold { background: var(--gold); color: #0a0a0f; border: none; padding: 11px 24px; border-radius: 8px; font-size: 14px; font-weight: 700; cursor: pointer; transition: all 0.2s; }
-  .btn-gold:hover { opacity: 0.9; transform: translateY(-1px); }
-  /* Loading shimmer */
-  .shimmer-card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 32px; max-width: 600px; margin: 24px auto 0; display: none; }
-  .shimmer-card.visible { display: block; }
-  .shimmer-line { height: 14px; border-radius: 6px; background: linear-gradient(90deg, var(--bg-elev) 25%, var(--border) 50%, var(--bg-elev) 75%); background-size: 200% 100%; animation: shimmer 1.4s infinite; margin-bottom: 12px; }
-  .shimmer-line.wide { width: 60%; }
-  .shimmer-line.short { width: 30%; }
-  .shimmer-line.full { width: 100%; }
-  @keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
-  /* ===================== MODAL SYSTEM ===================== */
-  .modal-overlay {
-    position: fixed; inset: 0; z-index: 500;
-    background: rgba(0,0,0,0.75); backdrop-filter: blur(8px);
-    display: flex; align-items: center; justify-content: center;
-    padding: 24px; opacity: 0; pointer-events: none;
-    transition: opacity 0.25s;
-  }
-  .modal-overlay.active { opacity: 1; pointer-events: all; }
-  .modal {
-    background: var(--bg-elev); border: 1px solid var(--border); border-radius: 20px;
-    padding: 40px; width: 100%; max-width: 440px;
-    transform: translateY(20px); transition: transform 0.25s;
-    position: relative;
-  }
-  .modal-overlay.active .modal { transform: translateY(0); }
-  .modal-close {
-    position: absolute; top: 16px; right: 20px;
-    background: none; border: none; color: var(--text-muted); font-size: 24px;
-    cursor: pointer; line-height: 1; padding: 4px 8px; border-radius: 6px;
-    transition: color 0.2s; width: 32px; height: 32px; display: flex; align-items: center; justify-content: center;
-  }
-  .modal-close:hover { color: var(--text); }
-  .modal-close::before { content: '✕'; }
-  .modal-logo { font-family: 'Playfair Display', serif; font-size: 22px; font-weight: 600; margin-bottom: 6px; display: flex; align-items: center; gap: 6px; }
-  .modal-logo::before { content: '🎬'; color: var(--accent); font-size: 18px; }
-  .modal-title { font-size: 22px; font-weight: 700; margin-bottom: 6px; }
-  .modal-sub { color: var(--text-muted); font-size: 14px; margin-bottom: 28px; }
-  /* Social auth buttons - Google only for now */
-  .social-btns { display: flex; flex-direction: column; gap: 10px; margin-bottom: 20px; }
-  .social-btn {
-    display: flex; align-items: center; gap: 12px;
-    background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
-    padding: 13px 18px; font-size: 14px; font-weight: 500; cursor: pointer; color: var(--text);
-    transition: border-color 0.2s, background 0.2s;
-  }
-  .social-btn:hover { border-color: rgba(255,255,255,0.2); background: rgba(255,255,255,0.04); }
-  .social-btn svg { flex-shrink: 0; }
-  .divider-row { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; }
-  .divider-row hr { flex: 1; border: none; border-top: 1px solid var(--border); }
-  .divider-row span { color: var(--text-muted); font-size: 12px; }
-  /* Form fields */
-  .field { margin-bottom: 14px; }
-  .field label { display: block; font-size: 13px; font-weight: 500; margin-bottom: 6px; color: var(--text-muted); }
-  .field input {
-    width: 100%; background: var(--surface); border: 1px solid var(--border);
-    border-radius: 8px; padding: 12px 16px; color: var(--text); font-size: 15px; outline: none;
-    transition: border-color 0.2s;
-  }
-  .field input:focus { border-color: var(--accent); }
-  .field input::placeholder { color: #555566; }
-  .btn-submit {
-    width: 100%; background: var(--accent); color: white; border: none;
-    padding: 14px; border-radius: 10px; font-size: 15px; font-weight: 600;
-    cursor: pointer; transition: background 0.2s; margin-top: 4px;
-  }
-  .btn-submit:hover { background: var(--accent-hover); }
-  .modal-switch { text-align: center; margin-top: 16px; font-size: 13px; color: var(--text-muted); }
-  .modal-switch a { color: var(--text); text-decoration: underline; cursor: pointer; }
-  .modal-err { color: #ff6b6b; font-size: 13px; margin-top: 10px; min-height: 18px; }
-  /* Payment modal */
-  .plan-preview {
-    background: var(--premium-bg); border: 1px solid rgba(212,165,116,0.3);
-    border-radius: 12px; padding: 20px; margin-bottom: 24px;
-  }
-  .plan-preview-name { font-size: 13px; font-weight: 600; color: var(--gold); text-transform: uppercase; letter-spacing: 0.1em; margin-bottom: 4px; }
-  .plan-preview-price { font-size: 36px; font-weight: 700; }
-  .plan-preview-price span { font-size: 15px; color: var(--text-muted); font-weight: 400; }
-  .plan-preview-perks { list-style: none; margin-top: 14px; }
-  .plan-preview-perks li { font-size: 13px; color: var(--text-muted); padding: 5px 0; display: flex; align-items: center; gap: 8px; }
-  .plan-preview-perks li::before { content: '✓'; color: var(--gold); font-weight: 700; }
-  .btn-pay { width: 100%; border: none; padding: 15px; border-radius: 10px; font-size: 15px; font-weight: 700; cursor: pointer; transition: opacity 0.2s; margin-bottom: 10px; }
-  .btn-pay:hover { opacity: 0.9; }
-  .btn-flutterwave { background: #F5A623; color: #0a0a0f; }
-  .pay-note { text-align: center; font-size: 12px; color: var(--text-muted); }
-  .pay-note a { color: var(--text-muted); }
-  /* Limit hit modal */
-  .limit-icon { font-size: 48px; margin-bottom: 16px; text-align: center; }
-  .limit-title { font-size: 22px; font-weight: 700; text-align: center; margin-bottom: 8px; }
-  .limit-sub { color: var(--text-muted); font-size: 15px; text-align: center; margin-bottom: 28px; line-height: 1.6; }
-  .limit-perks { list-style: none; margin-bottom: 28px; }
-  .limit-perks li { padding: 10px 0; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 10px; font-size: 14px; }
-  .limit-perks li::before { content: '★'; color: var(--gold); font-size: 10px; }
-  .limit-reset { text-align: center; font-size: 13px; color: var(--text-muted); margin-top: 12px; }
-  /* Country selector */
-  .country-select { margin-bottom: 20px; }
-  .country-select label { display: block; font-size: 13px; font-weight: 500; margin-bottom: 6px; color: var(--text-muted); }
-  .country-select select {
-    width: 100%; background: var(--surface); border: 1px solid var(--border);
-    border-radius: 8px; padding: 12px 16px; color: var(--text); font-size: 15px; outline: none;
-  }
-  /* Responsive */
-  @media (max-width: 768px) {
-    nav { padding: 20px 24px; }
-    .nav-links { display: none; }
-    .section { padding: 80px 24px; }
-    .steps { grid-template-columns: 1fr; }
-    .features-grid { grid-template-columns: 1fr; }
-    .pricing-cards { grid-template-columns: 1fr; }
-    .demo-box { flex-direction: column; }
-    .btn-primary { justify-content: center; }
-    .related-grid { grid-template-columns: 1fr; }
-  }
-</style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#171716">
+  <meta name="description" content="Bring ClipTrace the clip you can’t place. Find the film, show, or scene behind the moment.">
+  <title>ClipTrace — Find the film in the frame</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      color-scheme: dark;
+      --night: #171716;
+      --night-soft: #201f1c;
+      --panel: #22211e;
+      --panel-light: #292722;
+      --cream: #f3efe5;
+      --muted: #b7b1a6;
+      --muted-dim: #8d887e;
+      --gold: #d6b879;
+      --gold-bright: #ecd49b;
+      --line: rgba(235, 222, 190, .17);
+      --green: #8ca88d;
+      --red: #d88f7c;
+      --serif: 'Playfair Display', Georgia, serif;
+      --sans: 'DM Sans', Arial, sans-serif;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body { margin: 0; color: var(--cream); background: var(--night); font: 15px/1.6 var(--sans); }
+    button, input { font: inherit; }
+    button { color: inherit; }
+    a { color: inherit; }
+    .grain { position: fixed; inset: 0; z-index: 20; opacity: .023; pointer-events: none; background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.92' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.7'/%3E%3C/svg%3E"); }
+    .topbar { position: absolute; top: 0; left: 0; right: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; max-width: 1320px; padding: 27px 48px; margin: auto; }
+    .brand { display: inline-flex; align-items: center; gap: 11px; color: var(--cream); text-decoration: none; font: 500 22px/1 var(--serif); letter-spacing: -.035em; }
+    .brand-mark { width: 27px; height: 27px; color: var(--gold); }
+    .nav { display: flex; align-items: center; gap: 31px; }
+    .nav a { color: #c0baaf; text-decoration: none; font-size: 12px; letter-spacing: .025em; transition: color .2s; }
+    .nav a:hover { color: var(--gold-bright); }
+    .nav .nav-cta { color: var(--gold-bright); border: 1px solid rgba(214,184,121,.4); padding: 9px 14px; border-radius: 3px; }
+
+    .hero { position: relative; display: grid; align-items: center; min-height: 760px; min-height: min(860px, 100svh); overflow: hidden; padding: 140px 30px 82px; background: radial-gradient(ellipse 55% 58% at 77% 42%, rgba(139,105,58,.2), transparent 70%), linear-gradient(116deg, #171716 14%, #1c1b18 63%, #201e19); }
+    .hero::before { content: ''; position: absolute; inset: 0; opacity: .5; background: linear-gradient(90deg, var(--night) 0%, rgba(23,23,22,.93) 34%, rgba(23,23,22,.35) 100%); pointer-events: none; }
+    .hero-art { position: absolute; inset: 0 0 0 38%; overflow: hidden; opacity: .82; pointer-events: none; }
+    .hero-art::before { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, var(--night) 0%, rgba(23,23,22,.88) 7%, transparent 55%), linear-gradient(0deg, var(--night) 0%, transparent 27%, rgba(23,23,22,.12) 72%, var(--night) 100%), radial-gradient(ellipse at 63% 47%, transparent 18%, rgba(13,14,14,.34) 82%); z-index: 1; }
+    .still { position: absolute; right: max(4vw, calc((100vw - 1400px)/2)); top: 50%; width: min(55vw, 770px); height: min(60vw, 600px); transform: translateY(-48%); border: 1px solid rgba(225,201,145,.22); border-radius: 48% 48% 3px 3px; overflow: hidden; background: radial-gradient(ellipse at 55% 24%, #bb9b6d 0%, #675742 19%, transparent 42%), linear-gradient(180deg, #67604e 0%, #34332d 40%, #151b1a 68%, #111313 100%); box-shadow: 0 35px 100px #0009; }
+    .still::before { content: ''; position: absolute; inset: 0; opacity: .54; background: linear-gradient(180deg, transparent 38%, #090c0c 91%), radial-gradient(ellipse at 77% 54%, #d6bb83 0, transparent 20%), linear-gradient(110deg, transparent 40%, rgba(15,18,17,.85) 41%, transparent 43%); }
+    .still::after { content: ''; position: absolute; left: 0; right: 0; bottom: 16%; height: 2px; background: linear-gradient(90deg, transparent, #d1b77d88, transparent); box-shadow: 0 0 28px 7px #c6a66b23; }
+    .still-halo { position: absolute; width: 44%; aspect-ratio: 1; left: 33%; top: 8%; border-radius: 50%; background: #e6c99124; filter: blur(36px); }
+    .still-person { position: absolute; z-index: 1; bottom: 11%; left: 44%; width: 18%; height: 47%; border-radius: 50% 50% 4% 4%; background: linear-gradient(90deg,#101313,#242522 44%,#111313); filter: drop-shadow(18px 3px 20px #070909); }
+    .still-person::before { content: ''; position: absolute; top: -15%; left: 25%; width: 50%; height: 25%; border-radius: 47% 48% 43% 43%; background: linear-gradient(90deg,#181714,#6f5942 48%,#171613); }
+    .still-person::after { content: ''; position: absolute; top: 21%; right: -40%; width: 44%; height: 45%; border-radius: 30%; background: linear-gradient(90deg,#201d18,#685a43 52%,#181817); transform: rotate(-9deg); }
+    .still-ground { position: absolute; bottom: 10%; left: 5%; right: 0; height: 23%; opacity: .75; background: linear-gradient(180deg,transparent,#111514), repeating-linear-gradient(170deg,transparent 0 28px,#c1ad7a12 29px 30px); clip-path: polygon(0 55%, 30% 22%, 53% 62%, 77% 0, 100% 40%, 100% 100%, 0 100%); }
+    .still-label { position: absolute; z-index: 2; right: 7%; bottom: 7%; color: #ded0b0; font-size: 9px; letter-spacing: .18em; text-transform: uppercase; writing-mode: vertical-rl; }
+    .hero-inner { position: relative; z-index: 2; width: min(100%, 1190px); margin: auto; }
+    .hero-copy { width: min(590px, 58%); }
+    .eyebrow { display: inline-flex; align-items: center; gap: 10px; color: var(--gold); font-size: 10px; font-weight: 600; letter-spacing: .19em; text-transform: uppercase; }
+    .eyebrow::before { content: ''; width: 25px; height: 1px; background: var(--gold); opacity: .8; }
+    h1 { margin: 23px 0 20px; font: 400 clamp(51px, 6.7vw, 91px)/.99 var(--serif); letter-spacing: -.055em; }
+    h1 em { color: var(--gold-bright); font-weight: 400; }
+    .hero-copy > p { max-width: 425px; margin: 0; color: #b8b2a8; font-size: 15px; line-height: 1.8; }
+    .search-shell { width: min(100%, 570px); margin-top: 34px; padding: 7px; display: flex; align-items: center; gap: 8px; border: 1px solid rgba(222,205,166,.29); border-radius: 4px; background: rgba(36,34,29,.91); box-shadow: 0 18px 60px #0004; transition: border-color .2s, box-shadow .2s; }
+    .search-shell:focus-within { border-color: rgba(236,212,155,.72); box-shadow: 0 0 0 3px rgba(214,184,121,.09), 0 18px 60px #0004; }
+    .search-icon { flex: 0 0 auto; width: 18px; height: 18px; margin-left: 8px; color: #a89a7d; }
+    .search-input { min-width: 0; flex: 1; height: 46px; padding: 0 5px; color: var(--cream); background: transparent; border: 0; outline: 0; font-size: 13px; }
+    .search-input::placeholder { color: #9b958a; }
+    .search-button { min-height: 44px; padding: 0 18px; display: inline-flex; align-items: center; justify-content: center; gap: 9px; color: #211f1a; background: var(--gold); border: 0; border-radius: 3px; font-size: 12px; font-weight: 700; cursor: pointer; transition: background .2s, transform .2s; white-space: nowrap; }
+    .search-button:hover { background: var(--gold-bright); transform: translateY(-1px); }
+    .search-button:disabled { cursor: wait; opacity: .75; transform: none; }
+    .input-error { min-height: 18px; margin: 8px 2px 0; color: #e9a493; font-size: 12px; }
+    .usage { display: flex; align-items: center; gap: 12px; max-width: 570px; margin: 4px 3px 0; color: #9e988c; font-size: 10px; }
+    .usage-track { flex: 1; height: 2px; overflow: hidden; background: #ffffff18; }
+    .usage-fill { height: 100%; width: 0; background: var(--gold); transition: width .3s; }
+    .usage-fill.warn { background: #d5ad69; }
+    .usage-fill.full { background: var(--red); }
+    .hero-note { margin: 13px 2px 0; color: #a8a195; font-size: 11px; }
+    .hero-note strong { color: #d7c9a9; font-weight: 500; }
+    .hero-meta { display: flex; flex-wrap: wrap; gap: 16px 23px; margin-top: 22px; color: #aaa498; font-size: 10px; letter-spacing: .02em; }
+    .hero-meta span { display: inline-flex; align-items: center; gap: 7px; }
+    .meta-dot { width: 4px; height: 4px; border-radius: 50%; background: var(--gold); }
+
+    .loading-card, .result-card { width: min(100%, 570px); margin-top: 20px; padding: 24px; border: 1px solid var(--line); border-radius: 5px; background: rgba(31,30,27,.96); box-shadow: 0 18px 60px #0004; }
+    .loading-card { display: none; }
+    .loading-card.visible { display: block; }
+    .shimmer-line { height: 11px; margin-bottom: 11px; border-radius: 2px; background: linear-gradient(90deg,#2a2924 25%,#3b3830 50%,#2a2924 75%); background-size: 200% 100%; animation: shimmer 1.3s infinite; }
+    .shimmer-line.short { width: 26%; } .shimmer-line.medium { width: 56%; } .shimmer-line.full { width: 100%; }
+    @keyframes shimmer { to { background-position: -200% 0; } }
+    .result-card { display: none; animation: appear .35s ease both; }
+    .result-card.visible { display: block; }
+    .result-card.error-card { border-color: rgba(216,143,124,.45); }
+    @keyframes appear { from { opacity: 0; transform: translateY(9px); } to { opacity: 1; transform: translateY(0); } }
+    .result-topline { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
+    .result-label { color: var(--gold); font-size: 9px; letter-spacing: .17em; text-transform: uppercase; }
+    .result-method { color: #9d988c; font-size: 9px; text-align: right; }
+    .result-title { margin-top: 17px; color: var(--cream); font: 500 clamp(25px, 4vw, 34px)/1.13 var(--serif); letter-spacing: -.025em; }
+    .result-subline { margin-top: 6px; color: var(--gold-bright); font-size: 12px; }
+    .result-meta { display: flex; gap: 7px; flex-wrap: wrap; margin-top: 15px; }
+    .result-badge { padding: 5px 9px; color: #c9c3b7; border: 1px solid var(--line); border-radius: 2px; background: #ffffff05; font-size: 10px; }
+    .result-badge strong { color: var(--cream); font-weight: 600; }
+    .result-divider { height: 0; margin: 17px 0; border: 0; border-top: 1px solid var(--line); }
+    .result-section-title { margin-bottom: 8px; color: #a8a196; font-size: 9px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; }
+    .result-summary, .result-error-msg { margin: 0; color: #c5bfb3; font-size: 12px; line-height: 1.75; }
+    .result-tags, .cast-grid, .director-films, .watch-links { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+    .result-tag, .director-film-tag { padding: 4px 8px; color: #c7bdab; border: 1px solid #d7bc7b30; border-radius: 2px; background: #d7bc7b0a; font-size: 9px; }
+    .cast-pill, .related-item, .director-card { padding: 10px 12px; border: 1px solid var(--line); border-radius: 3px; background: #ffffff04; }
+    .cast-name, .director-name, .related-title { color: var(--cream); font-size: 11px; font-weight: 600; }
+    .cast-role, .related-reason { margin-top: 2px; color: #a49e92; font-size: 9px; }
+    .related-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 7px; }
+    .watch-link { padding: 6px 9px; color: var(--gold-bright); border: 1px solid var(--line); border-radius: 3px; text-decoration: none; font-size: 10px; }
+    .watch-link:hover { border-color: var(--gold); }
+    .result-error-msg strong { display: block; margin-bottom: 4px; color: #f1c0b3; font-size: 15px; }
+    .modal-overlay { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; padding: 20px; background: #080807bb; opacity: 0; pointer-events: none; transition: opacity .2s; }
+    .modal-overlay.active { opacity: 1; pointer-events: auto; }
+    .modal { position: relative; width: min(100%, 420px); padding: 30px; border: 1px solid var(--line); border-radius: 5px; background: #24231f; box-shadow: 0 24px 80px #0009; }
+    .modal-close { position: absolute; top: 12px; right: 13px; width: 32px; height: 32px; color: #bcb5a8; background: transparent; border: 0; font-size: 23px; cursor: pointer; }
+    .limit-icon { color: var(--gold); font-size: 25px; }
+    .limit-title { margin-top: 8px; font: 500 26px/1.15 var(--serif); }
+    .limit-sub, .limit-reset { color: #b7b0a4; font-size: 12px; }
+    .limit-sub { margin: 11px 0 20px; }
+    .limit-reset { margin-top: 14px; }
+    .modal-action { padding: 10px 14px; color: #211f1a; background: var(--gold); border: 0; border-radius: 3px; font-size: 11px; font-weight: 700; cursor: pointer; }
+
+    .section { max-width: 1160px; margin: auto; padding: 100px 40px; }
+    .section-heading { max-width: 600px; margin-bottom: 40px; }
+    .section-heading .eyebrow { margin-bottom: 15px; }
+    h2 { margin: 0 0 12px; font: 400 clamp(33px, 4.2vw, 50px)/1.08 var(--serif); letter-spacing: -.04em; }
+    .section-heading p { margin: 0; color: var(--muted); font-size: 13px; }
+    .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; border: 1px solid var(--line); background: var(--line); }
+    .step { min-height: 195px; padding: 24px; background: #1a1917; }
+    .step-num { color: var(--gold); font-size: 10px; letter-spacing: .15em; }
+    .step h3 { margin: 24px 0 7px; font: 500 21px/1.2 var(--serif); }
+    .step p { max-width: 280px; margin: 0; color: var(--muted); font-size: 11px; line-height: 1.75; }
+    .details { display: grid; grid-template-columns: 1fr 1fr; gap: 38px; align-items: start; }
+    .detail-card { padding: 23px; border: 1px solid var(--line); background: #1b1a18; }
+    .detail-card h3 { margin: 0 0 9px; font: 500 20px var(--serif); }
+    .detail-card p { margin: 0; color: var(--muted); font-size: 11px; line-height: 1.8; }
+    .detail-icon { display: grid; place-items: center; width: 31px; height: 31px; margin-bottom: 18px; border: 1px solid #d6b87955; color: var(--gold); }
+    .honest { margin-top: 18px; padding: 17px 20px; color: #c1bbaf; border-left: 2px solid var(--gold); background: #d6b8790a; font-size: 11px; line-height: 1.8; }
+    footer { padding: 38px 25px; border-top: 1px solid var(--line); text-align: center; }
+    .footer-brand { font: 500 20px var(--serif); }
+    .footer-tagline { margin: 7px 0 18px; color: var(--muted-dim); font-size: 10px; }
+    .footer-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 18px; }
+    .footer-links a { color: #aaa498; text-decoration: none; font-size: 10px; }
+    .footer-links a:hover { color: var(--gold-bright); }
+    .footer-copy { margin: 19px 0 0; color: #817c72; font-size: 9px; }
+
+    @media (max-width: 800px) {
+      .topbar { padding: 22px 25px; }
+      .nav { gap: 17px; }
+      .nav a { font-size: 10px; }
+      .hero { min-height: 820px; min-height: min(900px, none); padding: 130px 25px 65px; }
+      .hero-art { inset: 0 0 auto 22%; height: 58%; opacity: .5; }
+      .still { right: -8%; top: 45%; width: 75vw; height: 72vw; }
+      .hero::before { background: linear-gradient(90deg,rgba(23,23,22,.94),rgba(23,23,22,.68) 56%,rgba(23,23,22,.26)),linear-gradient(0deg,var(--night) 0%,transparent 50%); }
+      .hero-copy { width: min(100%, 610px); }
+      .hero-inner { align-self: end; }
+      h1 { font-size: clamp(52px, 10vw, 77px); }
+      .hero-copy > p { max-width: 490px; }
+      .search-shell { max-width: 610px; }
+      .usage { max-width: 610px; }
+      .section { padding: 76px 25px; }
+    }
+    @media (max-width: 520px) {
+      .topbar { padding: 20px 18px; }
+      .brand { font-size: 20px; }
+      .brand-mark { width: 24px; height: 24px; }
+      .nav { gap: 12px; }
+      .nav a:not(.nav-cta) { display: none; }
+      .nav .nav-cta { padding: 8px 10px; }
+      .hero { min-height: 790px; min-height: max(790px, 100svh); padding: 110px 18px 53px; }
+      .hero-art { left: 0; height: 53%; opacity: .42; }
+      .still { width: 95vw; height: 92vw; right: -27%; top: 46%; }
+      .hero::before { background: linear-gradient(90deg,rgba(23,23,22,.93),rgba(23,23,22,.67) 74%,rgba(23,23,22,.35)),linear-gradient(0deg,var(--night) 0%,transparent 65%); }
+      .hero-inner { align-self: end; }
+      .hero-copy { width: 100%; }
+      .eyebrow { font-size: 8px; letter-spacing: .15em; }
+      h1 { max-width: 440px; margin: 19px 0 15px; font-size: clamp(49px, 14vw, 67px); }
+      .hero-copy > p { font-size: 13px; line-height: 1.7; }
+      .search-shell { flex-wrap: wrap; padding: 8px; gap: 5px; margin-top: 25px; }
+      .search-icon { width: 16px; height: 16px; margin-left: 5px; }
+      .search-input { height: 42px; font-size: 11px; }
+      .search-button { flex: 1 0 100%; min-height: 42px; }
+      .usage { font-size: 9px; gap: 8px; }
+      .hero-note { font-size: 10px; }
+      .hero-meta { gap: 9px 15px; margin-top: 17px; font-size: 9px; }
+      .loading-card, .result-card { padding: 18px; }
+      .result-method { max-width: 45%; }
+      .section { padding: 62px 18px; }
+      .section-heading { margin-bottom: 24px; }
+      .steps, .details { grid-template-columns: 1fr; }
+      .step { min-height: 150px; }
+      .step h3 { margin-top: 15px; }
+      .related-grid { grid-template-columns: 1fr; }
+      .footer-links { gap: 12px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+    }
+  </style>
 </head>
 <body>
-  <div class="grain"></div>
+  <div class="grain" aria-hidden="true"></div>
+  <header class="topbar">
+    <a class="brand" href="#top" aria-label="ClipTrace home">
+      <svg class="brand-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M6 8.5h20v15H6z" stroke="currentColor" stroke-width="1.4"/><path d="M11 8.5v15M21 8.5v15M6 12h5M21 12h5M6 20h5M21 20h5" stroke="currentColor" stroke-width="1.2"/><path d="m14 12.7 6 3.3-6 3.3v-6.6Z" fill="currentColor"/></svg>
+      <span>ClipTrace</span>
+    </a>
+    <nav class="nav" aria-label="Main navigation">
+      <a href="#how">How it works</a>
+      <a href="#about">The approach</a>
+      <a href="https://github.com/KevinKUME/cliptrace" target="_blank" rel="noopener">Open source</a>
+      <a class="nav-cta" href="#trace">Find a film <span aria-hidden="true">↗</span></a>
+    </nav>
+  </header>
 
-  <!-- ===== NAV ===== -->
-  <nav>
-    <div class="logo">ClipTrace</div>
-    <div class="nav-links">
-      <a href="#how">How it Works</a>
-      <a href="#features">Features</a>
-      <a href="#opensource">Open Source</a>
-    </div>
-  </nav>
+  <main id="top">
+    <section class="hero" id="trace" aria-labelledby="heroTitle">
+      <div class="hero-art" aria-hidden="true"><div class="still"><div class="still-halo"></div><div class="still-ground"></div><div class="still-person"></div><span class="still-label">A moment, remembered</span></div></div>
+      <div class="hero-inner">
+        <div class="hero-copy">
+          <div class="eyebrow">A film-finding desk</div>
+          <h1 id="heroTitle">Find the film<br>in <em>the frame.</em></h1>
+          <p>Bring the clip you can’t place. ClipTrace helps trace it back to the movie, show, or scene it came from.</p>
 
-  <!-- ===== HERO ===== -->
-  <section class="hero">
-    <div class="hero-bg"></div>
-    <div class="hero-content">
-      <div class="badge">Now in Beta</div>
-      <h1>Find any movie from <span>just a clip</span></h1>
-      <p class="hero-sub">
-        Paste a URL from TikTok, YouTube, or X. ClipTrace analyzes the context and tells you exactly what movie that clip is from, then helps you discover what to watch next.
-      </p>
-
-      <!-- Usage bar - DISPLAY ONLY (server enforces limits) -->
-      <div class="usage-bar-wrap" id="usageBarWrap">
-        <div class="usage-bar-label">
-          <span id="usageLabel">Loading...</span>
-          <span style="color:var(--text-muted)">Resets midnight UTC</span>
-        </div>
-        <div class="usage-bar-track"><div class="usage-bar-fill" id="usageBarFill" style="width:0%"></div></div>
-      </div>
-
-      <div class="demo-box">
-        <input type="text" class="demo-input" placeholder="Paste clip URL from TikTok, YouTube, X..." id="urlInput"/>
-        <button class="btn-primary" id="traceBtn">Trace Movie 🔍</button>
-      </div>
-      <p id="inputError" class="input-error"></p>
-
-      <p class="hero-note" id="heroNote">
-        <span>Free &amp; open source.</span> 10 searches per day per IP. Resets at midnight UTC.
-      </p>
-
-      <!-- Shimmer -->
-      <div class="shimmer-card" id="shimmerCard">
-        <div class="shimmer-line short"></div>
-        <div class="shimmer-line wide" style="height:28px;margin-bottom:8px"></div>
-        <div class="shimmer-line short" style="width:20%"></div>
-        <hr class="result-divider">
-        <div class="shimmer-line full"></div>
-        <div class="shimmer-line full"></div>
-        <div class="shimmer-line" style="width:70%"></div>
-      </div>
-
-      <!-- Result card -->
-      <div class="result-card" id="resultCard">
-        <div class="result-label">🎬 Movie Identified</div>
-        <div class="result-title" id="resTitle"></div>
-        <div class="result-year" id="resYear"></div>
-        <div class="result-meta" id="resMeta"></div>
-        <hr class="result-divider">
-        <div class="result-section-title">Overview</div>
-        <p class="result-summary" id="resSummary"></p>
-        <div class="result-tags" id="resTags"></div>
-
-        <!-- Full result sections (always free) -->
-        <div id="premiumSections">
-          <hr class="result-divider">
-          <div class="premium-section">
-            <div class="result-section-title">Cast</div>
-            <div class="cast-grid" id="resCast"></div>
+          <form class="search-shell" id="traceForm" novalidate>
+            <svg class="search-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8" stroke="currentColor" stroke-width="1.5"/><path d="m16 16 4.2 4.2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+            <input type="text" class="search-input" placeholder="Paste a TikTok, YouTube, or X link…" id="urlInput" aria-label="Clip URL" autocomplete="url">
+            <button class="search-button" id="traceBtn" type="submit">Trace the scene <span aria-hidden="true">↗</span></button>
+          </form>
+          <p id="inputError" class="input-error" role="alert"></p>
+          <div class="usage" id="usageBarWrap" aria-live="polite">
+            <span id="usageLabel">Checking today’s searches…</span>
+            <div class="usage-track" aria-hidden="true"><div class="usage-fill" id="usageBarFill"></div></div>
+            <span>Resets at midnight UTC</span>
           </div>
-          <hr class="result-divider">
-          <div class="premium-section">
-            <div class="result-section-title">Director</div>
-            <div class="director-card" id="resDirector"></div>
+          <p class="hero-note"><strong>Free, open source, no account needed.</strong> A small daily limit keeps the service available.</p>
+          <div class="hero-meta" aria-label="Ways to search">
+            <span><i class="meta-dot"></i> Video links</span><span><i class="meta-dot"></i> Screenshots</span><span><i class="meta-dot"></i> Scene details</span>
           </div>
-          <hr class="result-divider">
-          <div class="premium-section">
-            <div class="result-section-title">You might also like</div>
-            <div class="related-grid" id="resRelated"></div>
+
+          <div class="loading-card" id="shimmerCard" aria-live="polite" aria-label="Finding a possible match">
+            <div class="result-topline"><span class="result-label">Looking for the scene</span><span class="result-method">Checking the clip and its context</span></div>
+            <div class="shimmer-line medium" style="height:24px;margin-top:18px"></div><div class="shimmer-line short"></div><hr class="result-divider"><div class="shimmer-line full"></div><div class="shimmer-line full"></div><div class="shimmer-line medium"></div>
           </div>
-          <hr class="result-divider">
-          <div class="premium-section">
-            <div class="result-section-title">Where to Watch</div>
-            <div class="watch-links" id="resWatch"></div>
-          </div>
+
+          <article class="result-card" id="resultCard" aria-live="polite">
+            <div class="result-topline"><span class="result-label">A possible match</span><span class="result-method" id="resMethod"></span></div>
+            <h2 class="result-title" id="resTitle"></h2>
+            <div class="result-subline" id="resYear"></div>
+            <div class="result-meta" id="resMeta"></div>
+            <hr class="result-divider">
+            <div class="result-section-title">Why it may be the one</div>
+            <p class="result-summary" id="resSummary"></p>
+            <div class="result-tags" id="resTags"></div>
+            <div id="premiumSections">
+              <hr class="result-divider"><section class="premium-section"><div class="result-section-title">Cast</div><div class="cast-grid" id="resCast"></div></section>
+              <hr class="result-divider"><section class="premium-section"><div class="result-section-title">Director</div><div class="director-card" id="resDirector"></div></section>
+              <hr class="result-divider"><section class="premium-section"><div class="result-section-title">You might also like</div><div class="related-grid" id="resRelated"></div></section>
+              <hr class="result-divider"><section class="premium-section"><div class="result-section-title">Where to watch</div><div class="watch-links" id="resWatch"></div></section>
+            </div>
+          </article>
+
+          <article class="result-card error-card" id="errorCard" role="alert">
+            <div class="result-topline"><span class="result-label">The trail went quiet</span></div>
+            <p class="result-error-msg" style="margin-top:16px"><strong id="errTitle"></strong><span id="errMsg"></span></p>
+          </article>
         </div>
       </div>
+    </section>
 
-      <!-- Error card -->
-      <div class="result-card error-card" id="errorCard">
-        <div class="result-error-msg">
-          <strong id="errTitle"></strong>
-          <span id="errMsg"></span>
-        </div>
+    <section class="section" id="how">
+      <div class="section-heading"><div class="eyebrow">A simple search, thoughtfully done</div><h2>From fleeting moment to film title.</h2><p>Start with whatever you have. ClipTrace follows the trail and shows you a possible match with useful context.</p></div>
+      <div class="steps">
+        <article class="step"><div class="step-num">01 / BRING A CLUE</div><h3>Start with what you remember</h3><p>Paste a public video link, upload a screenshot, or describe a detail from the scene.</p></article>
+        <article class="step"><div class="step-num">02 / TRACE THE SCENE</div><h3>We look for context</h3><p>ClipTrace checks the available clip information and, when useful, analyzes video frames and audio.</p></article>
+        <article class="step"><div class="step-num">03 / FIND YOUR FILM</div><h3>Explore the match</h3><p>See a likely title, year, cast, director, related films, and places to continue discovering.</p></article>
       </div>
-    </div>
-  </section>
+    </section>
 
-  <!-- ===== HOW IT WORKS ===== -->
-  <section class="section" id="how">
-    <div class="section-header">
-      <div class="section-label">How It Works</div>
-      <h2>From clip to cinema in seconds</h2>
-      <p class="section-sub">No more "what movie is this from?" comments. Just paste, trace, discover.</p>
-    </div>
-    <div class="steps">
-      <div class="step"><div class="step-num">1</div><h3>Paste the URL</h3><p>Copy any link from TikTok, YouTube Shorts, X, Instagram Reels, or wherever you saw that clip.</p></div>
-      <div class="step"><div class="step-num">2</div><h3>AI Analysis</h3><p>Our system searches the web for metadata, titles, descriptions, and context around that URL to identify the source.</p></div>
-      <div class="step"><div class="step-num">3</div><h3>Discover More</h3><p>Get the movie name, cast details, director filmography, and personalized recommendations for what to watch next.</p></div>
-    </div>
-  </section>
-
-  <!-- ===== FEATURES ===== -->
-  <section class="section features" id="features">
-    <div class="section-header">
-      <div class="section-label">Features</div>
-      <h2>More than just a movie finder</h2>
-      <p class="section-sub">ClipTrace becomes your personal film curator once it knows what you like.</p>
-    </div>
-    <div class="features-grid">
-      <div class="feature"><div class="feature-icon">⚡</div><div><h3>Instant Identification</h3><p>Paste any clip URL and get the movie title and release year within seconds. Works with edited clips, memes, and reaction videos.</p></div></div>
-      <div class="feature"><div class="feature-icon">🎭</div><div><h3>Cast & Crew Deep Dive</h3><p>See notable actors in the film, then explore their filmographies. Find hidden gems starring your favorite performers.</p></div></div>
-      <div class="feature"><div class="feature-icon">🎬</div><div><h3>Director Filmography</h3><p>Loved the style? Instantly see other movies by the same director. Build your watchlist around auteurs you admire.</p></div></div>
-      <div class="feature"><div class="feature-icon">🤖</div><div><h3>Smart Recommendations</h3><p>AI-powered suggestions based on the cast, genre, and director patterns. The more you trace, the better it gets.</p></div></div>
-    </div>
-    <div class="honest-section">
-      <h3>🎭 The honest bit</h3>
-      <p>AI can't actually watch videos yet. ClipTrace works by analyzing the metadata, titles, descriptions, and web context attached to your URL. It works brilliantly for popular clips and viral moments, but may struggle with extremely obscure or unlabeled content. We're building toward true video analysis as the tech improves.</p>
-    </div>
-  </section>
-
-  <!-- ===== OPEN SOURCE ===== -->
-  <section class="section" id="opensource">
-    <div class="section-header">
-      <div class="section-label">Open Source</div>
-      <h2>Free forever. No paywall.</h2>
-      <p class="section-sub">ClipTrace is an independent open-source project. Every feature is free - the only limit is a small daily cap that keeps the AI bill sustainable.</p>
-    </div>
-    <div class="pricing-cards" style="grid-template-columns:1fr;max-width:640px">
-      <div class="pricing-card featured">
-        <div class="pricing-header">
-          <div class="pricing-name">Community Edition</div>
-          <div class="pricing-price">$0<span>/forever</span></div>
-          <div class="pricing-desc">MIT licensed | self-hostable | contributions welcome</div>
-        </div>
-        <ul class="pricing-features">
-          <li>3 searches/day as a guest</li>
-          <li>10 searches/day when signed in</li>
-          <li>Movie name, year, genre &amp; confidence</li>
-          <li>Cast, director, related titles &amp; watch links</li>
-          <li>Source code you can run and improve</li>
-        </ul>
-        <a class="btn-primary btn-full" href="https://github.com/KevinKUME/cliptrace" target="_blank" rel="noopener" style="display:block;text-align:center;text-decoration:none">View on GitHub</a>
+    <section class="section" id="about">
+      <div class="section-heading"><div class="eyebrow">Made for the “what was that?” moment</div><h2>A little more than a title.</h2><p>ClipTrace is an independent, free, open-source film-finding project. No account, no paywall, just a daily search limit to keep it sustainable.</p></div>
+      <div class="details">
+        <article class="detail-card"><div class="detail-icon" aria-hidden="true">✳</div><h3>Follow the credits</h3><p>When a match is found, keep exploring through cast, director, related titles, and available watch links.</p></article>
+        <article class="detail-card"><div class="detail-icon" aria-hidden="true">↗</div><h3>Look beyond the link</h3><p>Some clips are easy to place from their context. Others need more: video frames, dialogue, or a visual detail.</p></article>
       </div>
-    </div>
-  </section>
+      <aside class="honest"><strong style="color:var(--gold-bright);font-weight:600">A note on matches.</strong> ClipTrace provides a possible identification, not a guarantee. Results depend on the clip, source information, and available references. Less-known or heavily edited clips can be harder to identify.</aside>
+    </section>
+  </main>
 
   <footer>
-    <div class="footer-logo">ClipTrace</div>
-    <p class="footer-tagline">The trust layer for movie discovery</p>
-    <div class="footer-links">
-      <a href="https://x.com/pointwoebegone" target="_blank" rel="noopener">X / Twitter</a>
-      <a href="https://github.com/KevinKUME/cliptrace" target="_blank" rel="noopener">GitHub</a>
-      <a href="https://pointwoebegone.com" target="_blank" rel="noopener">Point Woebegone</a>
-      <a href="/privacy/">Privacy</a>
-      <a href="/terms/">Terms</a>
-      <a href="mailto:pointwoebegone@gmail.com">Contact</a>
-    </div>
+    <div class="footer-brand">ClipTrace</div><p class="footer-tagline">A Point Woebegone film-finding project.</p>
+    <nav class="footer-links" aria-label="Footer navigation"><a href="https://x.com/pointwoebegone" target="_blank" rel="noopener">X / Twitter</a><a href="https://github.com/KevinKUME/cliptrace" target="_blank" rel="noopener">GitHub</a><a href="https://pointwoebegone.com" target="_blank" rel="noopener">Point Woebegone</a><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a><a href="mailto:pointwoebegone@gmail.com">Contact</a></nav>
     <p class="footer-copy">© 2026 ClipTrace. A Point Woebegone product.</p>
-  </footer><!-- ===================== LIMIT MODAL ===================== -->
-  <div class="modal-overlay" id="limitModal">
-    <div class="modal">
-      <button class="modal-close" onclick="closeModal('limitModal')" aria-label="Close"></button>
-      <div class="limit-icon">⛔</div>
-      <div class="limit-title">You've hit your daily limit</div>
-      <div class="limit-sub">The daily cap keeps ClipTrace free for everyone. Limits are per IP and reset at midnight UTC.</div>
-      <button class="btn-primary btn-full" onclick="closeModal('limitModal')">Got it</button>
-      <div class="limit-reset">Caps reset at midnight UTC.</div>
-    </div>
+  </footer>
+
+  <div class="modal-overlay" id="limitModal" role="dialog" aria-modal="true" aria-labelledby="limitTitle">
+    <div class="modal"><button class="modal-close" type="button" onclick="closeModal('limitModal')" aria-label="Close">×</button><div class="limit-icon" aria-hidden="true">✦</div><h2 class="limit-title" id="limitTitle">That’s today’s last search.</h2><p class="limit-sub">The daily limit helps keep ClipTrace free and available. Your searches reset at midnight UTC.</p><button class="modal-action" type="button" onclick="closeModal('limitModal')">Understood</button><p class="limit-reset">Come back tomorrow and pick up the trail.</p></div>
   </div>
 
-  <!-- ===================== SCRIPTS ===================== -->
   <script>
-  // ── CONFIGURATION ──
-  const API_URL = '/api/analyze';
-  // ── APP STATE ──
-  let appState = {
-    usageToday: 0,
-    dailyLimit: 10,
-    lastResult: null
-  };
-  // ── NAV UI ──
-  function refreshNavUI() {
-    const usageWrap = document.getElementById('usageBarWrap');
-    if (usageWrap) usageWrap.style.display = 'block';
-    updateUsageDisplay();
-  }
+    const API_URL = '/api/analyze';
+    const appState = { usageToday: 0, dailyLimit: 10, lastResult: null };
+    const traceBtn = document.getElementById('traceBtn');
+    const input = document.getElementById('urlInput');
+    const inputErr = document.getElementById('inputError');
+    const shimmer = document.getElementById('shimmerCard');
+    const resultCard = document.getElementById('resultCard');
+    const errorCard = document.getElementById('errorCard');
 
-  function updateUsageDisplay() {
-    const limit = appState.dailyLimit || 10;
-    const pct = Math.min((appState.usageToday / limit) * 100, 100);
-    document.getElementById('usageLabel').textContent = appState.usageToday + ' / ' + limit + ' searches used today';
-    const fill = document.getElementById('usageBarFill');
-    fill.style.width = pct + '%';
-    fill.className = 'usage-bar-fill' + (pct >= 100 ? ' full' : pct >= 66 ? ' warn' : '');
-  }
-  // ── MODAL HELPERS ──
-  function openModal(id) { document.getElementById(id).classList.add('active'); }
-  function closeModal(id) { document.getElementById(id).classList.remove('active'); }
+    function updateUsageDisplay() {
+      const limit = appState.dailyLimit || 10;
+      const pct = Math.min((appState.usageToday / limit) * 100, 100);
+      document.getElementById('usageLabel').textContent = `${Math.max(0, limit - appState.usageToday)} of ${limit} searches left today`;
+      const fill = document.getElementById('usageBarFill');
+      fill.style.width = `${pct}%`;
+      fill.className = `usage-fill${pct >= 100 ? ' full' : pct >= 66 ? ' warn' : ''}`;
+    }
 
-  document.querySelectorAll('.modal-overlay').forEach(overlay => {
-    overlay.addEventListener('click', e => {
-      if (e.target === overlay) overlay.classList.remove('active');
+    function openModal(id) { document.getElementById(id).classList.add('active'); }
+    function closeModal(id) { document.getElementById(id).classList.remove('active'); }
+    document.querySelectorAll('.modal-overlay').forEach(overlay => overlay.addEventListener('click', event => {
+      if (event.target === overlay) overlay.classList.remove('active');
+    }));
+    document.addEventListener('keydown', event => {
+      if (event.key === 'Escape') document.querySelectorAll('.modal-overlay.active').forEach(modal => modal.classList.remove('active'));
+      if (event.key === 'Enter' && document.activeElement === input) { event.preventDefault(); document.getElementById('traceForm').requestSubmit(); }
     });
-  });
-  document.addEventListener('keydown', e => {
-    if (e.key === 'Escape') document.querySelectorAll('.modal-overlay.active').forEach(m => m.classList.remove('active'));
-  });
 
-  // ── SEARCH / TRACE ── SERVER-SIDE RATE LIMITING
-  const traceBtn = document.getElementById('traceBtn');
-  const input = document.getElementById('urlInput');
-  const inputErr = document.getElementById('inputError');
-  const shimmer = document.getElementById('shimmerCard');
-  const resultCard = document.getElementById('resultCard');
-  const errorCard = document.getElementById('errorCard');
-
-  function showOnly(card) {
-    shimmer.classList.remove('visible');
-    resultCard.classList.remove('visible');
-    errorCard.classList.remove('visible');
-    if (card) { 
-      card.classList.add('visible'); 
-      card.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); 
-    }
-  }
-
-  function showError(title, msg) {
-    document.getElementById('errTitle').textContent = title;
-    document.getElementById('errMsg').textContent = msg;
-    showOnly(errorCard);
-  }
-
-  traceBtn.addEventListener('click', async () => {
-    const url = input.value.trim();
-    if (!url) { 
-      inputErr.textContent = '⚠ Please paste a URL first.'; 
-      input.focus(); 
-      return; 
-    }
-    inputErr.textContent = '';
-
-    const originalHTML = traceBtn.innerHTML;
-    traceBtn.innerHTML = '<span style="display:inline-flex;align-items:center;gap:8px">⏳ Tracing...</span>';
-    traceBtn.disabled = true;
-    showOnly(shimmer);
-
-    try {
-      const headers = { 'Content-Type': 'application/json' };
-
-      const response = await fetch(API_URL, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({ url })
-      });
-
-      const data = await response.json();
-
-      if (response.status === 429) {
-        // Rate limited by server
-        openModal('limitModal');
-        showOnly(null);
-        return;
+    function showOnly(card) {
+      shimmer.classList.remove('visible');
+      resultCard.classList.remove('visible');
+      errorCard.classList.remove('visible');
+      if (card) {
+        card.classList.add('visible');
+        card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       }
+    }
+    function showError(title, message) {
+      document.getElementById('errTitle').textContent = title;
+      document.getElementById('errMsg').textContent = message;
+      showOnly(errorCard);
+    }
+    function safeExternalUrl(value) {
+      try { const url = new URL(value); return ['http:', 'https:'].includes(url.protocol) ? url.href : null; }
+      catch { return null; }
+    }
+    function setText(elementId, value) { const node = document.getElementById(elementId); if (node) node.textContent = value || ''; }
 
-      if (!response.ok) {
-        throw new Error(data.error || `Server error ${response.status}`);
-      }
+    document.getElementById('traceForm').addEventListener('submit', async event => {
+      event.preventDefault();
+      const url = input.value.trim();
+      if (!url) { inputErr.textContent = 'Add a clip link or scene detail to begin.'; input.focus(); return; }
+      inputErr.textContent = '';
+      const originalHTML = traceBtn.innerHTML;
+      traceBtn.innerHTML = '<span>Following the trail…</span>';
+      traceBtn.disabled = true;
+      showOnly(shimmer);
+      try {
+        const response = await fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url }) });
+        const data = await response.json();
+        if (response.status === 429) { openModal('limitModal'); showOnly(null); return; }
+        if (!response.ok) throw new Error(data.error || `Server error ${response.status}`);
+        if (!data.success || !data.result) { showError('No match surfaced', data.error || 'Try another clip, or add a detail you remember about the scene.'); return; }
 
-      if (data.success && data.result) {
-        const r = data.result;
-        appState.lastResult = r;
-
-        // Update usage from server response (trust server, not localStorage)
+        const result = data.result;
+        appState.lastResult = result;
         if (typeof data.remaining === 'number') {
           appState.dailyLimit = data.limit || appState.dailyLimit;
           appState.usageToday = Math.max(0, appState.dailyLimit - data.remaining);
           updateUsageDisplay();
         }
-
-        document.getElementById('resTitle').textContent = r.movieName || 'Unknown Title';
-        document.getElementById('resYear').textContent = r.year ? `📅 ${r.year}` : '';
-        document.getElementById('resMeta').innerHTML = `
-          <div class="result-badge"><strong>Genre:</strong> ${r.genres?.join(', ') || 'N/A'}</div>
-          <div class="result-badge"><strong>Rating:</strong> ${r.rating || 'N/A'}</div>
-          ${r.director ? `<div class="result-badge"><strong>Director:</strong> ${typeof r.director === 'string' ? r.director : r.director.name}</div>` : ''}
-        `;
-        document.getElementById('resSummary').textContent = r.summary || 'No summary available.';
-        document.getElementById('resTags').innerHTML = (r.tags || [])
-          .map(tag => `<span class="result-tag">${tag}</span>`)
-          .join('');
-
-        renderExtraSections(r);
+        setText('resTitle', result.movieName || 'Untitled match');
+        setText('resYear', [result.type, result.year].filter(Boolean).join(' · '));
+        const directorName = typeof result.director === 'string' ? result.director : result.director?.name;
+        document.getElementById('resMeta').innerHTML = [
+          result.confidence ? `<span class="result-badge"><strong>Match:</strong> ${escapeHtml(result.confidence)}</span>` : '',
+          result.genres?.length ? `<span class="result-badge"><strong>Genre:</strong> ${escapeHtml(result.genres.join(', '))}</span>` : '',
+          result.rating ? `<span class="result-badge"><strong>Rating:</strong> ${escapeHtml(result.rating)}</span>` : '',
+          directorName ? `<span class="result-badge"><strong>Director:</strong> ${escapeHtml(directorName)}</span>` : ''
+        ].filter(Boolean).join('');
+        const methodLabel = { clip: 'Video and audio analysis', frames: 'Frame analysis', transcript: 'Dialogue analysis', text: 'Clip context analysis' };
+        setText('resMethod', methodLabel[data.metadata?.method] || 'Clip context analysis');
+        setText('resSummary', result.summary || result.reasoning || 'No additional scene context was available.');
+        document.getElementById('resTags').innerHTML = (result.tags || []).map(tag => `<span class="result-tag">${escapeHtml(tag)}</span>`).join('');
+        renderExtraSections(result);
         showOnly(resultCard);
-
-        // Daily cap notice
-        if (data.remaining === 0) {
-          setTimeout(() => {
-            const nudge = document.createElement('div');
-            nudge.style.cssText = 'text-align:center;margin-top:16px;font-size:13px;color:#8a8a9a;';
-            nudge.textContent = 'That was your last search for today. The cap resets at midnight UTC.';
-            resultCard.appendChild(nudge);
-          }, 600);
-        }
-
-      } else {
-        showError('Movie not found', data.error || 'Could not identify this movie. Try a different clip or URL.');
+      } catch (error) {
+        if (error.message.includes('Failed to fetch') || error.message.includes('NetworkError')) showError('The desk is temporarily unavailable', 'ClipTrace could not reach its analysis service. Please try again in a moment.');
+        else showError('The trail went quiet', error.message || 'Please check the link and try again.');
+      } finally {
+        traceBtn.innerHTML = originalHTML;
+        traceBtn.disabled = false;
       }
-    } catch(err) {
-      if (err.message.includes('Failed to fetch') || err.message.includes('NetworkError')) {
-        showError('Cannot reach server', 'The ClipTrace backend is not responding. Please try again in a moment.');
-      } else {
-        showError('Something went wrong', err.message || 'Please check the URL and try again.');
-      }
-    } finally {
-      traceBtn.innerHTML = originalHTML;
-      traceBtn.disabled = false;
+    });
+    input.addEventListener('input', () => { inputErr.textContent = ''; });
+
+    function escapeHtml(value) {
+      return String(value).replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
     }
-  });
+    function renderExtraSections(result) {
+      const cast = document.getElementById('resCast');
+      cast.innerHTML = (result.cast || []).map(actor => {
+        const item = typeof actor === 'string' ? { name: actor, role: 'Cast' } : actor;
+        return `<div class="cast-pill"><div class="cast-name">${escapeHtml(item.name || 'Cast')}</div><div class="cast-role">${escapeHtml(item.role || 'Cast')}</div></div>`;
+      }).join('') || '<span class="result-method">Cast details are not available for this match.</span>';
 
-  // Clear inline error on typing
-  input.addEventListener('input', () => { inputErr.textContent = ''; });
+      const director = document.getElementById('resDirector');
+      if (result.director && typeof result.director === 'object') {
+        director.innerHTML = `<div class="director-name">${escapeHtml(result.director.name || 'Director')}</div><div class="director-films">${(result.director.filmography || []).slice(0, 5).map(film => `<span class="director-film-tag">${escapeHtml(film)}</span>`).join('')}</div>`;
+      } else director.innerHTML = `<div class="director-name">${escapeHtml(directorNameForResult(result) || 'Not listed')}</div>`;
 
-  // RENDER EXTRA SECTIONS
-  function renderExtraSections(result) {
+      const related = document.getElementById('resRelated');
+      related.innerHTML = (result.relatedMovies || []).map(movie => `<div class="related-item"><div class="related-title">${escapeHtml(movie.title || 'Related title')}</div><div class="related-reason">${escapeHtml(movie.reason || 'A related watch')}</div></div>`).join('') || '<span class="result-method">No related titles surfaced.</span>';
 
-    // Cast
-    const castContainer = document.getElementById('resCast');
-    if (castContainer && result.cast && result.cast.length > 0) {
-      castContainer.innerHTML = result.cast
-        .map(actor => `
-          <div class="cast-pill">
-            <div class="cast-name">${actor.name}</div>
-            <div class="cast-role">${actor.role || 'Cast'}</div>
-          </div>`)
-        .join('');
+      const watch = document.getElementById('resWatch');
+      watch.innerHTML = (result.watchLinks || []).map(link => {
+        const href = safeExternalUrl(link.url);
+        return href ? `<a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer" class="watch-link">${escapeHtml(link.platform || 'Watch')} ↗</a>` : '';
+      }).join('') || '<span class="result-method">No watch links are available here.</span>';
     }
+    function directorNameForResult(result) { return typeof result.director === 'string' ? result.director : result.director?.name; }
 
-    // Director
-    const directorContainer = document.getElementById('resDirector');
-    if (directorContainer && result.director && typeof result.director === 'object') {
-      directorContainer.innerHTML = `
-        <div class="director-name">${result.director.name}</div>
-        <div class="director-films">
-          ${(result.director.filmography || []).slice(0, 5)
-            .map(film => `<span class="director-film-tag">${film}</span>`)
-            .join('')}
-        </div>`;
-    }
-
-    // Related movies
-    const relatedContainer = document.getElementById('resRelated');
-    if (relatedContainer && result.relatedMovies && result.relatedMovies.length > 0) {
-      relatedContainer.innerHTML = result.relatedMovies
-        .map(movie => `
-          <div class="related-item">
-            <div class="related-title">${movie.title}</div>
-            <div class="related-reason">${movie.reason || 'Similar'}</div>
-          </div>`)
-        .join('');
-    }
-
-    // Watch links
-    const watchContainer = document.getElementById('resWatch');
-    if (watchContainer && result.watchLinks && result.watchLinks.length > 0) {
-      watchContainer.innerHTML = result.watchLinks
-        .map(link => `
-          <a href="${link.url}" target="_blank" rel="noopener noreferrer" class="watch-link">
-            ${link.platform} ↗
-          </a>`)
-        .join('');
-    }
-  }
-
-  // INITIALIZE
-  refreshNavUI();
-  fetch('/api/health').then(r => r.json()).then(h => {
-    if (h && h.dailyLimit) { appState.dailyLimit = h.dailyLimit; updateUsageDisplay(); }
-  }).catch(() => {});
+    updateUsageDisplay();
+    fetch('/api/health').then(response => response.json()).then(health => {
+      if (health && health.dailyLimit) { appState.dailyLimit = health.dailyLimit; updateUsageDisplay(); }
+    }).catch(() => { document.getElementById('usageLabel').textContent = 'Free daily searches'; });
   </script>
 </body>
 </html>
